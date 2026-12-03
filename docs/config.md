@@ -349,6 +349,25 @@ daemons that run).
 - **When it is wrong:** a weight of 0: `sprio` shows 0 for everyone, the order is the arrival's; a period of 1
   on a cluster of thousands of jobs is a load on slurmctld (a lab of three laptops never feels it)
 - **Where it shows:** `scontrol show config | grep Priority`; `sprio -l`; `sshare -a`
+- **Seen** (a 12-CPU node; five 4-CPU jobs of `scott`'s in `research`, three running; 90 s later one more of
+  `scott`'s and one of `knives`' in `teaching`, which had used nothing):
+
+  ```
+  JOBID PARTITION   USER  ACCOUNT PRIORITY ... FAIRSHARE ...
+     24 compute    scott research     2500       2500
+     25 compute    scott research     2500       2500
+     26 compute    scott research     2500       2500     <- scott's late job
+     27 compute   knives teaching    10000      10000     <- knives' goes first
+  Account       User  RawShares NormShares RawUsage EffectvUsage FairShare
+   research            1         0.333      1052     0.618919
+    research  scott    1         0.500      1052     1.000000     0.250000
+    research  stephen  1         0.500         0     0.000000     0.500000
+   teaching            1         0.333         0     0.000000
+    teaching  knives   1         1.000         0     0.000000     1.000000
+  ```
+
+  `FairShare` 0.25 times the weight 10000 is 2500: `scott` used all of `research`'s usage. Two jobs in the same
+  account get the same number; the order among them is by job id
 
 ### `EnforcePartLimits=ALL` (`slurm_common_enforce_part_limits`)
 

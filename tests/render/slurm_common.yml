@@ -36,8 +36,8 @@
     slurm_common_state_dir: "{{ slurm_common_test_vars.slurm_common_state_dir }}"
     slurm_common_nodes: "{{ slurm_common_test_vars.slurm_common_nodes }}"
     slurm_common_partitions: "{{ slurm_common_test_vars.slurm_common_partitions }}"
-    slurm_common_slurmd_parameters: []
-    slurm_common_def_mem_per_cpu: 0
+    slurm_common_slurmd_parameters: "{{ slurm_common_test_extra.slurmd_parameters | default([]) }}"
+    slurm_common_def_mem_per_cpu: "{{ slurm_common_test_extra.def_mem_per_cpu | default(0) }}"
 
 - name: slurm_common | the files, read back
   ansible.builtin.slurp:
@@ -71,7 +71,7 @@
       - text is search('(?m)^AccountingStorageEnforce=associations,limits,qos$')
       - text is search('(?m)^PriorityType=priority/multifactor$')
       - text is search('(?m)^SchedulerType=sched/backfill$')
-      - text is search('(?m)^ReturnToService=1$')
+      - text is search('(?m)^ReturnToService=2$')
       - text is search('(?m)^GresTypes=gpu$')
       - text | regex_findall('(?m)^NodeName=') | length == 2
       - text is search('(?m)^NodeName=node-a NodeAddr=198\\.51\\.100\\.21 CPUs=8 Boards=1 SocketsPerBoard=1 '
@@ -86,15 +86,16 @@
     fail_msg: "{{ text }}"
     quiet: true
 
-- name: slurm_common | slurm.conf with slurmd's parameters and a default memory per CPU given
+- name: slurm_common | slurmd's parameters and a default memory per CPU, given
+  ansible.builtin.set_fact:
+    slurm_common_test_extra: {slurmd_parameters: [config_overrides], def_mem_per_cpu: 1000}
+
+- name: slurm_common | slurm.conf with them
   ansible.builtin.template:
     src: "{{ playbook_dir }}/../roles/slurm_common/templates/slurm.conf.j2"
     dest: "{{ hpc_test_dir.path }}/slurm-params.conf"
     mode: "0644"
-  vars:
-    <<: *slurm_common_test_each
-    slurm_common_slurmd_parameters: [config_overrides]
-    slurm_common_def_mem_per_cpu: 1000
+  vars: *slurm_common_test_each
 
 - name: slurm_common | that file, read back
   ansible.builtin.slurp:
@@ -136,6 +137,10 @@
       - text is search('(?m)^NodeName=node-a Name=gpu Type=igpu File=/dev/dri/renderD128$')
     fail_msg: "{{ text }}"
     quiet: true
+
+- name: slurm_common | back to the role's defaults for the checks below
+  ansible.builtin.set_fact:
+    slurm_common_test_extra: {}
 
 - name: slurm_common | the checks pass on the good cluster
   ansible.builtin.include_tasks: "{{ playbook_dir }}/../roles/slurm_common/tasks/assert.yml"

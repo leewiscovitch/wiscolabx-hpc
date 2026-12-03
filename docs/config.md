@@ -257,14 +257,17 @@ daemons that run).
 - **When it is wrong:** not writable by `SlurmUser`: slurmctld exits at start. Lost: running jobs are forgotten
 - **Where it shows:** `scontrol show config | grep StateSave`; `sudo ls /var/lib/slurm/slurmctld`
 
-### `ReturnToService=1`
+### `ReturnToService=2`
 
-- **Does:** a node that was `DOWN` only because it stopped answering comes back to service by itself when its
-  `slurmd` registers again with a valid configuration
-- **Why this value:** the compute nodes are laptops that are off at times; with `0` (the default) each would need
-  `scontrol update nodename=<x> state=resume` after every boot. `2` would also bring back a node set down by hand or
-  for a fault, which should wait for a human
-- **When it is wrong:** `0`: nodes stay `down` with `Reason=Not responding` after they boot
+- **Does:** a node that is `DOWN` comes back to service by itself when its `slurmd` registers again with a valid
+  configuration, whatever set it down. `DRAIN` (by hand, or for a fault in the node's line) is never lifted by it
+- **Why this value:** the compute nodes are laptops that are switched off at times. With `1` only a node set down
+  for not answering comes back; a machine that was off and boots again counts as rebooted, and stays `down` with
+  `Reason=Node unexpectedly rebooted` (seen: a laptop powered off, then on by its clock's alarm, waited for
+  `scontrol update nodename=<x> state=resume`). With `2` it comes back by itself. Taking a node out by hand is
+  `state=drain`, which this leaves alone, so nothing is lost by `2`
+- **When it is wrong:** `0` or `1`: nodes stay `down` after a boot as above (and with `0` also after a pause in the
+  network). `2` with `state=down` used for maintenance: the node returns at its next registration (use `drain`)
 - **Where it shows:** `scontrol show config | grep ReturnToService`; `sinfo -R` lists the reasons of nodes not in
   service
 

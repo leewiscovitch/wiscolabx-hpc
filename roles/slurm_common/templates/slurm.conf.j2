@@ -8,7 +8,7 @@ SlurmctldHost={{ slurm_common_controller.name }}({{ slurm_common_controller.addr
 SlurmUser=slurm
 AuthType=auth/munge
 StateSaveLocation={{ slurm_common_state_dir }}
-ReturnToService=1
+ReturnToService=2
 MailProg=/usr/bin/true
 {% if slurm_common_slurmd_parameters | length > 0 %}
 SlurmdParameters={{ slurm_common_slurmd_parameters | join(',') }}

@@ -1,0 +1,11 @@
+---
+# The changed file applied to the running interface: peers added, removed or changed, the key and the port, without
+# taking the interface down (a restart would drop every link and what runs over it). wg-quick strip leaves the
+# file's wg-quick-only lines out (Address, MTU), which syncconf does not take: a change of those needs
+# "systemctl restart wg-quick@<interface>" by hand (README.md)
+- name: Sync the mesh
+  become: true
+  ansible.builtin.shell:
+    cmd: wg syncconf {{ wg_mesh_interface }} <(wg-quick strip {{ wg_mesh_interface }})
+    executable: /bin/bash
+  changed_when: true

@@ -1,0 +1,30 @@
+---
+# One bad mesh (wg_mesh_test_bad: {what, members}) given to role wg_mesh's checks, which must refuse it. Included by
+# ../wg_mesh.yml once per bad mesh; in a folder of its own so render.yml does not take it for a case.
+- name: wg_mesh | refused? {{ wg_mesh_test_bad.what }}
+  block:
+    - name: wg_mesh | the checks, given {{ wg_mesh_test_bad.what }}
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../roles/wg_mesh/tasks/assert.yml"
+      vars:
+        wg_mesh_name: "{{ wg_mesh_test_vars.wg_mesh_name }}"
+        wg_mesh_interface: "{{ wg_mesh_test_vars.wg_mesh_interface }}"
+        wg_mesh_address: "{{ wg_mesh_test_vars.wg_mesh_address }}"
+        wg_mesh_port: "{{ wg_mesh_test_vars.wg_mesh_port }}"
+        wg_mesh_mtu: "{{ wg_mesh_test_vars.wg_mesh_mtu }}"
+        wg_mesh_private_key: "{{ wg_mesh_test_vars.wg_mesh_private_key }}"
+        wg_mesh_members: "{{ wg_mesh_test_bad.members }}"
+
+    - name: wg_mesh | the checks let it through
+      ansible.builtin.set_fact:
+        wg_mesh_test_let_through: true
+
+    - name: wg_mesh | so the test fails
+      ansible.builtin.fail:
+        msg: "role wg_mesh's checks let a mesh with {{ wg_mesh_test_bad.what }} through"
+  rescue:
+    - name: wg_mesh | it was the checks that refused, not the test
+      ansible.builtin.assert:
+        that:
+          - not (wg_mesh_test_let_through | default(false))
+        fail_msg: "{{ ansible_failed_result.msg | default('') }}"
+        quiet: true

@@ -1,0 +1,24 @@
+---
+# The role's variables, checked before anything is installed or written (also tests/render/wg_mesh.yml's)
+- name: The variables
+  vars:
+    wg_mesh_own: "{{ wg_mesh_members | selectattr('name', 'equalto', wg_mesh_name) | list }}"
+  ansible.builtin.assert:
+    that:
+      - wg_mesh_address is match('^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$')
+      - wg_mesh_interface is match('^[a-zA-Z0-9_=+.-]{1,15}$')
+      - wg_mesh_port | int > 0 and wg_mesh_port | int < 65536
+      - wg_mesh_mtu | int >= 1280 and wg_mesh_mtu | int <= 9000
+      - wg_mesh_private_key is match('^[A-Za-z0-9+/]{43}=$')
+      - wg_mesh_members | map(attribute='name') | list | unique | length == wg_mesh_members | length
+      - wg_mesh_members | map(attribute='address') | list | unique | length == wg_mesh_members | length
+      - wg_mesh_members | map(attribute='public_key') | list | unique | length == wg_mesh_members | length
+      - wg_mesh_members | map(attribute='public_key') | select('match', '^[A-Za-z0-9+/]{43}=$') | list | length
+        == wg_mesh_members | length
+      - wg_mesh_own | length == 1
+      - wg_mesh_own[0].address == wg_mesh_address.split('/')[0]
+    fail_msg: >-
+      wg_mesh_address (address/prefix), wg_mesh_private_key (a WireGuard key) and wg_mesh_members are required; the
+      members' names, addresses and public keys each unique, this member ({{ wg_mesh_name }}) one of them with
+      wg_mesh_address's address
+    quiet: true

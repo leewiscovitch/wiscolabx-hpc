@@ -1,0 +1,63 @@
+---
+# A WireGuard mesh member: wireguard-tools, one wg-quick file holding every other member as a peer, the unit enabled.
+# A changed file is applied with wg syncconf (the handler): the links stay up. Steps by hand: README.md
+- name: The variables
+  ansible.builtin.include_tasks: assert.yml
+
+- name: WireGuard's tools (wg, wg-quick)
+  become: true
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+  register: wg_mesh_package
+
+# The private key must be the one whose public half the other members hold; a mismatch would be a mesh with no
+# handshake at all and no error anywhere. Checked before the file is written. Not in check mode before the tools exist
+- name: The private key matches this member's public key
+  ansible.builtin.command:
+    cmd: wg pubkey
+    stdin: "{{ wg_mesh_private_key }}"
+  register: wg_mesh_pubkey
+  changed_when: false
+  check_mode: false
+  no_log: true
+  when: not (ansible_check_mode and wg_mesh_package is changed)
+
+- name: The public key, compared
+  vars:
+    wg_mesh_own_key: "{{ (wg_mesh_members | selectattr('name', 'equalto', wg_mesh_name) | first).public_key }}"
+  ansible.builtin.assert:
+    that:
+      - wg_mesh_pubkey.stdout == wg_mesh_own_key
+    fail_msg: >-
+      wg_mesh_private_key's public half is {{ wg_mesh_pubkey.stdout }}, but {{ wg_mesh_name }}'s entry in
+      wg_mesh_members says {{ wg_mesh_own_key }}
+    quiet: true
+  when: wg_mesh_pubkey is not skipped
+
+- name: WireGuard's folder
+  become: true
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: The member's file (it holds the private key)
+  become: true
+  ansible.builtin.template:
+    src: wg.conf.j2
+    dest: "/etc/wireguard/{{ wg_mesh_interface }}.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Sync the mesh
+
+- name: The mesh, up and at every boot
+  become: true
+  ansible.builtin.systemd_service:
+    name: "wg-quick@{{ wg_mesh_interface }}"
+    enabled: true
+    state: started

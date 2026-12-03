@@ -3,7 +3,7 @@
 # config), with no value of any one lab. Installed by each lab from git at a pinned commit.
 namespace: wiscolabx
 name: hpc
-version: 0.2.0
+version: 0.3.0
 readme: README.md
 authors:
   - Lee Wiscovitch

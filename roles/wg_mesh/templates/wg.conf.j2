@@ -1,0 +1,20 @@
+# {{ ansible_managed }}: role wg_mesh. The mesh member {{ wg_mesh_name }}; every other member is a [Peer].
+# Read with: sudo wg show {{ wg_mesh_interface }}
+[Interface]
+Address = {{ wg_mesh_address }}
+ListenPort = {{ wg_mesh_port }}
+MTU = {{ wg_mesh_mtu }}
+PrivateKey = {{ wg_mesh_private_key }}
+{% for member in wg_mesh_members | sort(attribute='name') if member.name != wg_mesh_name %}
+
+# {{ member.name }}
+[Peer]
+PublicKey = {{ member.public_key }}
+AllowedIPs = {{ member.address }}/32
+{% if member.endpoint | default('') %}
+Endpoint = {{ member.endpoint }}
+{% endif %}
+{% if member.keepalive | default(0) | int > 0 %}
+PersistentKeepalive = {{ member.keepalive | int }}
+{% endif %}
+{% endfor %}

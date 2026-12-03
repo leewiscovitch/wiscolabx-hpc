@@ -3,6 +3,13 @@
 Newest first. The version is `galaxy.yml`'s; each lab installs the collection at a commit, so a change that
 alters a role's variables or behaviour also says so here.
 
+## 0.3.0 (2026-12-03)
+
+- Role `wg_mesh`: one member of a WireGuard mesh (`wg-quick@<wg_mesh_interface>`, every other member a peer with
+  its `/32`, `keepalive` per peer); a changed file applied by `wg syncconf`, no restart; refuses a duplicate name,
+  address or key, a missing self, and a private key whose public half is not the member's. Required:
+  `wg_mesh_address`, `wg_mesh_private_key`, `wg_mesh_members`. Its render case `tests/render/wg_mesh.yml`
+
 ## 0.2.0 (2026-12-03)
 
 - Role `laptop_server`: logind's lid action (`laptop_server_lid`, default `ignore`) in a drop-in, reloaded by

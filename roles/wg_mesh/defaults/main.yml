@@ -1,0 +1,24 @@
+---
+# The member's name: its entry in wg_mesh_members is the one left out of its own file
+wg_mesh_name: "{{ inventory_hostname }}"
+# The interface, and so the file (/etc/wireguard/<interface>.conf) and the unit (wg-quick@<interface>)
+wg_mesh_interface: wg-mesh
+# Required: the member's mesh address with the mesh's prefix length (198.51.100.1/24): the prefix gives the route
+# to the whole mesh through the interface
+wg_mesh_address: ""
+# The UDP port every member listens on (the same on all: each peer's Endpoint names it)
+wg_mesh_port: 51820
+# 1420: the largest that fits WireGuard's 80 bytes of overhead (IPv6 outer header) in an Ethernet frame of 1500.
+# Lower it when the path under the mesh is smaller (a VPN, PPPoE)
+wg_mesh_mtu: 1420
+# Required, a secret: the member's private key (wg genkey). Its public half must be the member's public_key below
+wg_mesh_private_key: ""
+# Required: every member of the mesh, this one included (the template leaves it out):
+#   - name: the member's name (wg_mesh_name on that member)
+#     address: its mesh address, no prefix (198.51.100.2): the peer's AllowedIPs is <address>/32
+#     endpoint: where its WireGuard is reached, <address>:<port> on the machines' own network (192.0.2.2:51820).
+#               An IP address, not a name: wg-quick resolves names once, at start, and fails if DNS is not up yet
+#     public_key: its public key (wg pubkey)
+#     keepalive: optional, seconds; set where this member must keep the link open itself (it stands behind a
+#                firewall or NAT that lets it out but nothing in): it sends a packet that often
+wg_mesh_members: []

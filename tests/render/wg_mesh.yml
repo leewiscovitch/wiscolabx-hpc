@@ -1,0 +1,79 @@
+---
+# Role wg_mesh: the member's file /etc/wireguard/<interface>.conf for a mesh of three (a, b, c), rendered as a; and
+# the role's checks of its variables (tasks/assert.yml) passing it and refusing four bad meshes (wg_mesh/refused.yml). The keys are
+# made up (not real WireGuard keys: only their shape matters here).
+- name: wg_mesh | the made-up mesh
+  ansible.builtin.set_fact:
+    wg_mesh_test_vars:
+      wg_mesh_name: node-a
+      wg_mesh_interface: wg-test
+      wg_mesh_address: 198.51.100.1/24
+      wg_mesh_port: 51999
+      wg_mesh_mtu: 1420
+      wg_mesh_private_key: "{{ 'A' * 43 }}="
+      wg_mesh_members:
+        - {name: node-a, address: 198.51.100.1, endpoint: "192.0.2.1:51999", public_key: "{{ 'a' * 43 }}="}
+        - {name: node-b, address: 198.51.100.2, endpoint: "192.0.2.2:51999", public_key: "{{ 'b' * 43 }}=", keepalive: 25}
+        - {name: node-c, address: 198.51.100.3, endpoint: "192.0.2.3:51999", public_key: "{{ 'c' * 43 }}="}
+
+- name: wg_mesh | the file, rendered for node-a
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/wg_mesh/templates/wg.conf.j2"
+    dest: "{{ hpc_test_dir.path }}/wg-test.conf"
+    mode: "0600"
+  vars: &wg_mesh_test_each
+    wg_mesh_name: "{{ wg_mesh_test_vars.wg_mesh_name }}"
+    wg_mesh_interface: "{{ wg_mesh_test_vars.wg_mesh_interface }}"
+    wg_mesh_address: "{{ wg_mesh_test_vars.wg_mesh_address }}"
+    wg_mesh_port: "{{ wg_mesh_test_vars.wg_mesh_port }}"
+    wg_mesh_mtu: "{{ wg_mesh_test_vars.wg_mesh_mtu }}"
+    wg_mesh_private_key: "{{ wg_mesh_test_vars.wg_mesh_private_key }}"
+    wg_mesh_members: "{{ wg_mesh_test_vars.wg_mesh_members }}"
+
+- name: wg_mesh | the file, read back
+  ansible.builtin.slurp:
+    src: "{{ hpc_test_dir.path }}/wg-test.conf"
+  register: wg_mesh_test_text
+
+- name: wg_mesh | one [Interface], two peers (not itself), each /32, keepalive only on b, MTU, the key once
+  vars:
+    text: "{{ wg_mesh_test_text.content | b64decode }}"
+  ansible.builtin.assert:
+    that:
+      - text | regex_findall('(?m)^\\[Interface\\]$') | length == 1
+      - text | regex_findall('(?m)^\\[Peer\\]$') | length == 2
+      - text is search('(?m)^Address = 198\\.51\\.100\\.1/24$')
+      - text is search('(?m)^ListenPort = 51999$')
+      - text is search('(?m)^MTU = 1420$')
+      - text | regex_findall('A{43}=') | length == 1
+      - text is search('(?m)^PrivateKey = A{43}=$')
+      - text is not search('a{43}=')
+      - text is search('(?m)^PublicKey = b{43}=$')
+      - text is search('(?m)^PublicKey = c{43}=$')
+      - text | regex_findall('(?m)^AllowedIPs = (.*)$') == ['198.51.100.2/32', '198.51.100.3/32']
+      - text | regex_findall('(?m)^Endpoint = (.*)$') == ['192.0.2.2:51999', '192.0.2.3:51999']
+      - text | regex_findall('(?m)^PersistentKeepalive = (.*)$') == ['25']
+      # the keepalive is b's: it stands between b's PublicKey and c's
+      - text is search('b{43}=\\n(?:[^\\[]*\\n)?PersistentKeepalive = 25\\n')
+      - text is not search('198\\.51\\.100\\.1/32')
+    fail_msg: "{{ text | regex_replace('A{43}=', '<private key>') }}"
+    quiet: true
+
+- name: wg_mesh | the checks pass on the good mesh
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/../roles/wg_mesh/tasks/assert.yml"
+  vars: *wg_mesh_test_each
+
+- name: wg_mesh | the checks refuse bad meshes
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/render/wg_mesh/refused.yml"
+  loop:
+    - what: the same address twice
+      members: "{{ wg_mesh_test_vars.wg_mesh_members[:2] + [wg_mesh_test_vars.wg_mesh_members[2] | combine({'address': '198.51.100.2'})] }}"
+    - what: the same public key twice
+      members: "{{ wg_mesh_test_vars.wg_mesh_members[:2] + [wg_mesh_test_vars.wg_mesh_members[2] | combine({'public_key': 'b' * 43 ~ '='})] }}"
+    - what: the host itself not a member
+      members: "{{ wg_mesh_test_vars.wg_mesh_members[1:] }}"
+    - what: its own address not the one in wg_mesh_address
+      members: "{{ [wg_mesh_test_vars.wg_mesh_members[0] | combine({'address': '198.51.100.9'})] + wg_mesh_test_vars.wg_mesh_members[1:] }}"
+  loop_control:
+    loop_var: wg_mesh_test_bad
+    label: "{{ wg_mesh_test_bad.what }}"

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Every test of the collection; run before every commit. Exit 0 only when all pass.
+#   ./test
+# 1. tests/no_values_test.sh: no value of a real lab in a tracked file
+# 2. ansible-lint: the production profile (.ansible-lint)
+# 3. tests/render.yml: each role's templates rendered with made-up values, the text asserted on
+set -uo pipefail
+cd "$(dirname "$0")"
+
+fail=0
+run() {
+  echo "== $*"
+  "$@" || { echo "FAILED: $*" >&2; fail=1; }
+}
+run tests/no_values_test.sh
+run ansible-lint
+run ansible-playbook tests/render.yml
+
+if [ "$fail" -ne 0 ]; then
+  echo "test: FAILED (above)" >&2
+  exit 1
+fi
+echo "test: all passed"

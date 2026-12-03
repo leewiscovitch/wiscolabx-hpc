@@ -1,0 +1,28 @@
+---
+# The collection wiscolabx.hpc: a Slurm cluster's roles (the mesh, munge, the daemons, storage, the annotated
+# config), with no value of any one lab. Installed by each lab from git at a pinned commit.
+namespace: wiscolabx
+name: hpc
+version: 0.1.0
+readme: README.md
+authors:
+  - Lee Wiscovitch
+description: A Slurm cluster to learn on, with every config value it sets explained; no value of any one lab
+license:
+  - MIT
+tags:
+  - slurm
+  - hpc
+  - wireguard
+  - linux
+dependencies: {}
+repository: https://github.com/leewiscovitch/wiscolabx-hpc
+issues: https://github.com/leewiscovitch/wiscolabx-hpc/issues
+build_ignore:
+  - .git
+  - .gitignore
+  - .ansible-lint
+  - .ansible
+  - "*.tar.gz"
+  - tests
+  - test

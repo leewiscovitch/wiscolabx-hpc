@@ -1,0 +1,31 @@
+---
+# Offline test of the roles' templates: each role's files rendered with made-up values into a temporary folder on
+# this machine, and the text asserted on. Talks to no host and writes nothing outside that folder.
+#   ansible-playbook tests/render.yml          (or ./test, which runs it with the rest)
+#
+# A role's case is its own file, tests/render/<role>.yml, included below in the block. It is written before the
+# role's template and seen to fail first. The values it uses are made up (192.0.2.x, 198.51.100.x, example.test):
+# never a real environment's (tests/no_values_test.sh).
+- name: The roles' templates, rendered offline
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: A temporary folder for the rendered files
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .hpc-render
+      register: hpc_test_dir
+
+    - name: The cases, and the folder removed whatever they do
+      block:
+        - name: The cases (none yet; each role adds its file)
+          ansible.builtin.include_tasks: "{{ hpc_test_case }}"
+          loop: "{{ query('ansible.builtin.fileglob', playbook_dir ~ '/render/*.yml') | sort }}"
+          loop_control:
+            loop_var: hpc_test_case
+      always:
+        - name: Remove the temporary folder
+          ansible.builtin.file:
+            path: "{{ hpc_test_dir.path }}"
+            state: absent

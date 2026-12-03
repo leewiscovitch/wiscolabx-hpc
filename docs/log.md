@@ -2,6 +2,16 @@
 
 Newest first. Each entry: what was done, what's next.
 
+## 2026-12-03: role `slurm_accounts`, fair share, `EnforcePartLimits` (0.7.0)
+
+- **Done:** `slurm_accounts` (accounts and users by `sacctmgr -i`, only what `show assoc` lacks, never removes);
+  `slurm_common`: `slurm_common_priority_weight_fairshare`, `_priority_calc_period`, `_enforce_part_limits`;
+  `tests/config_documented_test.sh` (every rendered key has its heading; `tests/render.yml` keeps the files with
+  `HPC_RENDER_KEEP`). Render cases first, seen to fail
+- **Learnt in a lab:** with all priority weights 0 there is no fair share to see; Slurm accepts a job over its
+  partition's `MaxTime` and leaves it pending for ever unless `EnforcePartLimits` is set
+- `docs/config.md`: "Accounts", the three keys, fair share as seen (`sprio`, `sshare`)
+
 ## 2026-12-03: roles `slurmd`, `slurm_client` (0.6.0); `allow_ecores`, `DefMemPerCPU`, `ReturnToService=2`
 
 - **Done:** `slurmd` (kernel arguments for GRUB with an optional reboot, a drop-in ordering it after the units given

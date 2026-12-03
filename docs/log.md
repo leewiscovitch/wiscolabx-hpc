@@ -2,6 +2,24 @@
 
 Newest first. Each entry: what was done, what's next.
 
+## 2026-12-03: roles `munge`, `slurm_common`, `slurmdbd`, `slurmctld` (0.5.0), `docs/config.md`'s Slurm part
+
+- **Done:** `munge` (fixed ids, the key written before the package, which would make its own); `slurm_common` (the
+  `slurm` user at the package's 64030, `slurm.conf`, `cgroup.conf`, `gres.conf`, a checksum fact for comparing
+  machines; its checks refuse five bad clusters); `slurmdbd` (MariaDB on `127.0.0.1`, the database by SQL,
+  `slurmdbd.conf` 0600, the drop-in `ready.conf`); `slurmctld` (`slurmctld_after`, the state folder). Render cases
+  first, each seen to fail; the `0600` check seen to bite on a `0644`
+- **Fixed after the lab's first runs:** the checksum from the rendered text (a dry run has no file); the handler
+  restarts only the active daemons (`try-restart` fails on a unit not installed); `SlurmctldPidFile` dropped (none
+  written under `--systemd`), `MailProg=/usr/bin/true`; `ready.conf`: at a boot slurmctld started before slurmdbd
+  listened and stayed unregistered five minutes
+- `docs/config.md`: MUNGE, every key of `slurm.conf`, `cgroup.conf`, `gres.conf`, `slurmdbd.conf`, MariaDB's two
+  InnoDB values, the two drop-ins, what is not set
+- In a lab: the cluster registered, `scontrol ping` `UP`, a reboot of the controller clean, second run `changed=0`
+- `./test`: all passed
+
+Next: roles `slurmd` and the client, the first jobs (the lab's plan, Task 9).
+
 ## 2026-12-03: roles `hpc_storage` and `hpc_mounts` (0.4.0), `docs/config.md`'s storage
 
 - **Done:** role `hpc_storage` (the disk, its mount, the folders, the exports, NFSv4 only, nfsd waiting for the

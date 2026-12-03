@@ -1,0 +1,11 @@
+# {{ ansible_managed | default('Managed by Ansible') }} (role slurmd): slurmd after these and wanting them, and
+# started again after a failure; the package's unit stays as it is (/usr/lib/systemd/system/slurmd.service)
+[Unit]
+{% if slurmd_after | length > 0 %}
+After={{ slurmd_after | join(' ') }}
+Wants={{ slurmd_after | join(' ') }}
+{% endif %}
+
+[Service]
+Restart=on-failure
+RestartSec={{ slurmd_restart_sec }}

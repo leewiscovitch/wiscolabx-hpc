@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: Lee Wiscovitch
+  description: Slurm's commands on a login machine
+  license: MIT
+  min_ansible_version: "2.22"
+  platforms:
+    - name: Ubuntu
+      versions: [all]
+dependencies:
+  - role: wiscolabx.hpc.slurm_common

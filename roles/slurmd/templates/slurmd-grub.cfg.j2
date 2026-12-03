@@ -1,0 +1,3 @@
+# {{ ansible_managed | default('Managed by Ansible') }} (role slurmd): the kernel's arguments for a compute node,
+# added to the default command line. Read by update-grub after /etc/default/grub (90: after the others here)
+GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT {{ slurmd_kernel_args | join(' ') }}"

@@ -3,6 +3,15 @@
 Newest first. The version is `galaxy.yml`'s; each lab installs the collection at a commit, so a change that
 alters a role's variables or behaviour also says so here.
 
+## 0.6.0 (2026-12-03)
+
+- Role `slurmd` (depends on `slurm_common`): the kernel's arguments for GRUB (`slurmd_kernel_args`, e.g. `nosmt`;
+  a reboot only with `slurmd_kernel_reboot`), a drop-in with the units it starts after (`slurmd_after`) and
+  `Restart=on-failure` (`slurmd_restart_sec`), the package, `slurmd` running
+- Role `slurm_client` (depends on `slurm_common`): Slurm's commands on the login machine
+- Role `slurm_common`: `slurm_common_slurmd_parameters` (`SlurmdParameters=`, none by default)
+- Render case `tests/render/slurmd.yml`; `slurm_common.yml` checks the new line
+
 ## 0.5.0 (2026-12-03)
 
 - Role `munge`: the `munge` user with fixed ids (`munge_uid`, `munge_gid`, 450), the cluster's key decoded into

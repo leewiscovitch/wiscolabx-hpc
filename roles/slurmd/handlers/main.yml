@@ -1,0 +1,9 @@
+---
+# In a dry run on a new machine the unit does not exist yet
+- name: Restart slurmd
+  become: true
+  ansible.builtin.systemd_service:
+    name: slurmd
+    state: restarted
+    daemon_reload: true
+  when: not (ansible_check_mode and slurmd_package is changed)

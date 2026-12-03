@@ -1,0 +1,9 @@
+---
+# Slurm's commands (sbatch, srun, squeue, sinfo, sacct, ...) on a machine that runs no Slurm daemon: the package
+# alone. slurm.conf (from slurm_common) tells them where the controller and slurmdbd are; munge (its own role) signs
+# what they send. Steps by hand: README.md
+- name: The slurm-client package
+  become: true
+  ansible.builtin.apt:
+    name: slurm-client
+    state: present

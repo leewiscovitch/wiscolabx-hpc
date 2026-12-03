@@ -16,6 +16,9 @@ slurm_common_state_dir: /var/lib/slurm/slurmctld
 #   gres: optional, its generic resources: [{name: gpu, type: <a word>, file: <device>}]; each one is a gres.conf
 #         line and counts in the node's Gres=
 slurm_common_nodes: []
+# slurmd's parameters (SlurmdParameters), comma-joined; empty: no line. config_overrides makes every slurmd take its
+# node's line as given instead of checking it against what it finds itself (docs/config.md "SlurmdParameters")
+slurm_common_slurmd_parameters: []
 # Required: the partitions, each {name, nodes: [node names], max_time: <D-HH:MM:SS>, default: true on exactly one,
 # priority_tier: optional}
 slurm_common_partitions: []

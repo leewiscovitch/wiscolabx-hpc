@@ -10,6 +10,9 @@ AuthType=auth/munge
 StateSaveLocation={{ slurm_common_state_dir }}
 ReturnToService=1
 MailProg=/usr/bin/true
+{% if slurm_common_slurmd_parameters | length > 0 %}
+SlurmdParameters={{ slurm_common_slurmd_parameters | join(',') }}
+{% endif %}
 
 # Scheduling: cores and memory as the resources, backfill, the multifactor priority
 SchedulerType=sched/backfill

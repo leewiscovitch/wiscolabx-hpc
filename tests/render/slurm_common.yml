@@ -36,6 +36,7 @@
     slurm_common_state_dir: "{{ slurm_common_test_vars.slurm_common_state_dir }}"
     slurm_common_nodes: "{{ slurm_common_test_vars.slurm_common_nodes }}"
     slurm_common_partitions: "{{ slurm_common_test_vars.slurm_common_partitions }}"
+    slurm_common_slurmd_parameters: []
 
 - name: slurm_common | the files, read back
   ansible.builtin.slurp:
@@ -79,6 +80,31 @@
       - text | regex_findall('(?m)^PartitionName=.* Default=YES') | length == 1
       - text is search('(?m)^PartitionName=compute Nodes=node-a,node-b Default=YES MaxTime=1-00:00:00$')
       - text is search('(?m)^PartitionName=debug Nodes=node-a,node-b MaxTime=00:30:00 PriorityTier=2$')
+      - text is not search('(?m)^SlurmdParameters=')
+    fail_msg: "{{ text }}"
+    quiet: true
+
+- name: slurm_common | slurm.conf with slurmd's parameters given
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/slurm_common/templates/slurm.conf.j2"
+    dest: "{{ hpc_test_dir.path }}/slurm-params.conf"
+    mode: "0644"
+  vars:
+    <<: *slurm_common_test_each
+    slurm_common_slurmd_parameters: [config_overrides]
+
+- name: slurm_common | that file, read back
+  ansible.builtin.slurp:
+    src: "{{ hpc_test_dir.path }}/slurm-params.conf"
+  register: slurm_common_test_params
+
+- name: slurm_common | SlurmdParameters once, with the list given
+  vars:
+    text: "{{ slurm_common_test_params.content | b64decode }}"
+  ansible.builtin.assert:
+    that:
+      - text | regex_findall('(?m)^SlurmdParameters=') | length == 1
+      - text is search('(?m)^SlurmdParameters=config_overrides$')
     fail_msg: "{{ text }}"
     quiet: true
 

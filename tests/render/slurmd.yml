@@ -1,0 +1,53 @@
+---
+# Role slurmd: the unit's drop-in (the units it starts after and wants, a restart after a failure) and the kernel's
+# arguments file for GRUB, rendered with made-up values; then the same with no arguments (no file to write).
+- name: slurmd | the made-up values
+  ansible.builtin.set_fact:
+    slurmd_test_vars: &slurmd_test_each
+      slurmd_after: [wg-quick@wg-test.service, munge.service, hpc-home.automount, opt-apps.automount]
+      slurmd_restart_sec: 10
+      slurmd_kernel_args: [nosmt]
+
+- name: slurmd | the drop-in and the GRUB file, rendered
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/slurmd/templates/{{ slurmd_test_file }}.j2"
+    dest: "{{ hpc_test_dir.path }}/{{ slurmd_test_file }}"
+    mode: "0644"
+  loop: [slurmd-after.conf, slurmd-grub.cfg]
+  loop_control:
+    loop_var: slurmd_test_file
+  vars: *slurmd_test_each
+
+- name: slurmd | the files, read back
+  ansible.builtin.slurp:
+    src: "{{ hpc_test_dir.path }}/{{ slurmd_test_file }}"
+  loop: [slurmd-after.conf, slurmd-grub.cfg]
+  loop_control:
+    loop_var: slurmd_test_file
+  register: slurmd_test_text
+
+- name: slurmd | the drop-in orders slurmd after the units given, wants them, restarts it after a failure
+  vars:
+    text: "{{ slurmd_test_text.results[0].content | b64decode }}"
+    units: wg-quick@wg-test.service munge.service hpc-home.automount opt-apps.automount
+  ansible.builtin.assert:
+    that:
+      - text is search('(?m)^\\[Unit\\]$')
+      - text is search('(?m)^After=' ~ units ~ '$')
+      - text is search('(?m)^Wants=' ~ units ~ '$')
+      - text is search('(?m)^\\[Service\\]$')
+      - text is search('(?m)^Restart=on-failure$')
+      - text is search('(?m)^RestartSec=10$')
+      - text | regex_findall('(?m)^[A-Za-z]+=') | length == 4
+    fail_msg: "{{ text }}"
+    quiet: true
+
+- name: slurmd | the GRUB file adds the arguments to the default command line, and only that
+  vars:
+    text: "{{ slurmd_test_text.results[1].content | b64decode }}"
+  ansible.builtin.assert:
+    that:
+      - text is search('(?m)^GRUB_CMDLINE_LINUX_DEFAULT="\\$GRUB_CMDLINE_LINUX_DEFAULT nosmt"$')
+      - text | regex_findall('(?m)^[A-Z_]+=') | length == 1
+    fail_msg: "{{ text }}"
+    quiet: true

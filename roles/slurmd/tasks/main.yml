@@ -1,0 +1,86 @@
+---
+# Slurm's node daemon: the kernel's arguments (when given), the unit's drop-in, the package (its postinst starts
+# slurmd: slurm.conf is there already, from slurm_common), slurmd running. Steps by hand: README.md
+- name: The kernel's arguments for GRUB
+  become: true
+  ansible.builtin.template:
+    src: slurmd-grub.cfg.j2
+    dest: /etc/default/grub.d/90-slurmd.cfg
+    owner: root
+    group: root
+    mode: "0644"
+  when: slurmd_kernel_args | length > 0
+  register: slurmd_grub_file
+
+- name: No kernel arguments file when there are none
+  become: true
+  ansible.builtin.file:
+    path: /etc/default/grub.d/90-slurmd.cfg
+    state: absent
+  when: slurmd_kernel_args | length == 0
+  register: slurmd_grub_gone
+
+- name: GRUB's menu written again
+  become: true
+  ansible.builtin.command: update-grub
+  when: slurmd_grub_file is changed or slurmd_grub_gone is changed
+  changed_when: true
+
+- name: The running kernel's command line
+  ansible.builtin.slurp:
+    src: /proc/cmdline
+  register: slurmd_cmdline
+
+- name: The arguments the running kernel lacks
+  ansible.builtin.set_fact:
+    slurmd_args_missing: "{{ slurmd_kernel_args | difference((slurmd_cmdline.content | b64decode).split()) }}"
+
+- name: Rebooted for the kernel's arguments
+  become: true
+  ansible.builtin.reboot:
+    msg: "role slurmd: the kernel's arguments {{ slurmd_args_missing | join(' ') }}"
+    reboot_timeout: 600
+  when:
+    - slurmd_args_missing | length > 0
+    - slurmd_kernel_reboot
+    - not ansible_check_mode
+
+- name: A reboot is needed for the kernel's arguments
+  ansible.builtin.debug:
+    msg: "reboot this machine: the running kernel lacks {{ slurmd_args_missing | join(' ') }}"
+  when: slurmd_args_missing | length > 0 and not slurmd_kernel_reboot
+
+- name: The unit's drop-in folder
+  become: true
+  ansible.builtin.file:
+    path: /etc/systemd/system/slurmd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: The unit's drop-in (the units it starts after, a restart after a failure)
+  become: true
+  ansible.builtin.template:
+    src: slurmd-after.conf.j2
+    dest: /etc/systemd/system/slurmd.service.d/after.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart slurmd
+
+- name: The slurmd package
+  become: true
+  ansible.builtin.apt:
+    name: slurmd
+    state: present
+  register: slurmd_package
+
+- name: The slurmd daemon, running and at every boot
+  become: true
+  ansible.builtin.systemd_service:
+    name: slurmd
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and slurmd_package is changed)

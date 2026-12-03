@@ -1,0 +1,14 @@
+---
+# Units slurmd starts after, and wants (a drop-in): the mesh's (wg-quick@<interface>.service), so slurmd starts with
+# its mesh address there, munge, and the shares' automount units (a job's working folder there). The package's unit
+# already starts after munge, the network and remote-fs.target; this makes the mesh and the mounts explicit
+slurmd_after: []
+# The drop-in also restarts slurmd after a failure (Restart=on-failure), this many seconds later: a slurmd that
+# found no mesh or no controller at a boot tries again instead of staying dead
+slurmd_restart_sec: 10
+# Arguments added to the kernel's default command line (/etc/default/grub.d/90-slurmd.cfg; GRUB only): nosmt, one
+# thread per core, when the node line says ThreadsPerCore=1. Empty: no file. They take effect at the next boot
+slurmd_kernel_args: []
+# Reboot the machine when the running kernel lacks one of slurmd_kernel_args (only then). false: the role says a
+# reboot is needed and goes on
+slurmd_kernel_reboot: false

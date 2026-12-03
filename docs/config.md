@@ -4,7 +4,7 @@ Each value the roles put into a Slurm file (`slurm.conf`, `cgroup.conf`, `slurmd
 the files around it (munge, the mesh, the NFS exports), one entry each. A value that is not here is not set: Slurm's
 default stands, and `scontrol show config` shows it. A value nobody can explain is not set.
 
-Grown with the roles: the mesh (`wg_mesh`) so far.
+Grown with the roles: the mesh (`wg_mesh`) and storage (`hpc_storage`, `hpc_mounts`) so far.
 
 ## How an entry reads
 
@@ -21,6 +21,8 @@ Grown with the roles: the mesh (`wg_mesh`) so far.
 | File | Written by | On |
 |---|---|---|
 | `/etc/wireguard/<interface>.conf` | `wg_mesh` | every member of the mesh |
+| `/etc/exports.d/hpc-storage.exports`, `/etc/nfs.conf.d/hpc-storage.conf`, the data disk's `/etc/fstab` line | `hpc_storage` | the file server |
+| the shares' `/etc/fstab` lines | `hpc_mounts` | the login node and the compute nodes |
 
 ## The mesh (`/etc/wireguard/<interface>.conf`, role `wg_mesh`)
 
@@ -95,3 +97,81 @@ to the interface when it comes up. `wg show <interface>` shows WireGuard's part,
 - **When it is wrong:** missing where needed: the link works for a while after any traffic, then the side outside
   the firewall cannot reach the other (its pings go unanswered until the inner side sends)
 - **Where it shows:** `wg show <interface> persistent-keepalive`
+
+## Storage (role `hpc_storage` on the server, `hpc_mounts` on the clients)
+
+The homes and the shared software on one NFSv4 server, reached over the mesh only. `sudo exportfs -v` on the
+server and `findmnt -t nfs4` on a client show what is in force.
+
+### `<path> <client>(rw,sync,no_subtree_check,root_squash)` (`/etc/exports.d/hpc-storage.exports`, `hpc_storage_exports`)
+
+- **Does:** exports `<path>` to `<client>` (an address or a network), read-write; `sync` answers a write only once
+  it is on the disk; `no_subtree_check` skips checking that a file handle is still inside the exported folder;
+  `root_squash` makes a client's root `nobody` here
+- **Why this value:** the client is the mesh's network only: a machine that is not a mesh member cannot reach the
+  server's mesh address, and one on the machines' own network is not in the list. `sync` because a home lost on a
+  server crash is worse than a slower write. `no_subtree_check` is the default and the advice of `exports(5)` (the
+  check breaks a file renamed while open). `root_squash`, enforced by the role (it adds it and refuses
+  `no_root_squash`): root on any client is root everywhere otherwise. NFS with `sec=sys` believes the uid a client
+  sends; the network is the only fence, so it is kept to the mesh
+- **When it is wrong:** a client not in the list: `mount.nfs4: access denied by server`. `no_root_squash`: any
+  client's root can read and change every home. Ids that differ between a client and the server (users not from
+  the same directory): files show another owner or a bare number, `Permission denied` on one's own home
+- **Where it shows:** `sudo exportfs -v` on the server
+
+### `vers3=n` (`/etc/nfs.conf.d/hpc-storage.conf`, `hpc_storage_nfs3`)
+
+- **Does:** nfsd serves NFSv4 only (4.0, 4.1, 4.2)
+- **Why this value:** v4 needs one TCP port (2049) and no mountd, statd or lockd for clients; v3 is only for old
+  clients, and there are none. `nfs4` in the clients' lines asks for v4 anyway
+- **When it is wrong:** an old client asking for v3: `requested NFS version or transport protocol is not
+  supported`. Set and not restarted: v3 is still on (nfsd reads it at start only)
+- **Where it shows:** `sudo cat /proc/fs/nfsd/versions` (`-3 +4 +4.1 +4.2`); `nfsconf --dump`
+
+### `<disk> /srv/hpc ext4 defaults,nofail 0 2` (the server's `/etc/fstab`, `hpc_storage_device`) and `RequiresMountsFor=/srv/hpc` (nfsd's drop-in)
+
+- **Does:** mounts the data disk at boot by its stable name; `nofail` lets the boot go on without it; the drop-in
+  keeps nfsd from starting until the disk is mounted
+- **Why this value:** a disk missing would otherwise stop the boot in emergency mode, with no SSH to see why. And
+  with the boot going on, nfsd must not export the empty folder under the mount point: clients would write into
+  the root disk and later see their files vanish when the disk comes back
+- **When it is wrong:** without the drop-in and the disk missing: `ls /hpc/home` on a client shows an empty folder
+  (or none of the homes) instead of failing
+- **Where it shows:** `findmnt /srv/hpc`; `systemctl show nfs-server -p RequiresMountsFor`
+
+### `x-systemd.automount,_netdev,nofail` (a client's `/etc/fstab`, `hpc_mounts`)
+
+- **Does:** systemd makes an automount for the path: nothing is mounted at boot, the first look into the path
+  mounts it. `_netdev`: a network file system (ordered after the network is up). `nofail`: a mount that fails holds
+  up nothing
+- **Why this value:** neither a boot nor a login (of a local user, whose home is not on the share) may wait for the
+  server. The cluster's layer 1 (SSH, sudo, Ansible) works with the server off or the mesh down
+- **When it is wrong:** a plain mount at boot with the server off: the boot waits the mount's whole timeout, then
+  the unit has failed and nothing retries it
+- **Where it shows:** `systemctl list-units --type=automount`; `findmnt <path>` (an `autofs` line, then `nfs4`)
+
+### `x-systemd.mount-timeout=15` (`hpc_mounts_timeout`)
+
+- **Does:** systemd stops a mount that has not finished in 15 seconds
+- **Why this value:** `mount.nfs` otherwise retries for two minutes; a look into the path while the server is off
+  would hang that long. 15 s is long enough for a server that is only slow (a mesh handshake, a busy disk)
+- **When it is wrong:** too short over a slow link: mounts fail although the server answers
+  (`journalctl -u hpc-home.mount`: `Mounting timed out`)
+- **Where it shows:** `systemctl show hpc-home.mount -p TimeoutUSec`
+
+### `x-systemd.after=wg-quick@<mesh>.service` (`hpc_mounts_after`)
+
+- **Does:** orders the mount after the mesh's unit: at a boot it is mounted (at the first look) only once the mesh
+  has been started, at a shutdown it is let go before the mesh goes down
+- **Why this value:** the server is reached over the mesh only. Without it, a shutdown can take the mesh down first,
+  then wait on a mount it can no longer reach. Only an order, not a dependency: the mesh going down does not take
+  the mount with it (`Requires=` would), and a mount does not start the mesh
+- **When it is wrong:** missing: a shutdown or reboot hangs up to 90 s on `Unmounting /hpc/home`
+- **Where it shows:** `systemctl show hpc-home.mount -p After`
+
+### Not set: `hard` (Linux's default), and the server's address, not its name
+
+- `hard`: a read or write to a server that went away waits until it is back, then goes on. `soft` would return an
+  error after `retrans` tries, and a program writing a file then has a hole in it. A shell that looks into
+  `/hpc/home` while the server is off waits; `tech`'s home is not there, so `tech` is never caught
+- The server by its mesh address: a name would ask DNS at each mount, and a mount must not depend on DNS

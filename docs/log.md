@@ -2,6 +2,25 @@
 
 Newest first. Each entry: what was done, what's next.
 
+## 2026-12-03: roles `hpc_storage` and `hpc_mounts` (0.4.0), `docs/config.md`'s storage
+
+- **Done:** role `hpc_storage` (the disk, its mount, the folders, the exports, NFSv4 only, nfsd waiting for the
+  disk, the homes' script and timer) and `hpc_mounts` (automounts from fstab). Tests first, each seen to fail:
+  `tests/mkhomes_test.sh` (a fake `getent`: made 0700 with the ids, an existing home untouched, nothing removed,
+  empty group fine, `../x` and `.hidden` refused, an unknown group an error) and the two render cases (four bad
+  sets refused by the checks)
+- **Fixed after the lab's first runs:** the handlers skip in a dry run before the server is installed; Ubuntu
+  26.04 ships neither `/etc/exports.d` nor `/etc/nfs.conf.d` (the role makes them); the mount point is made only
+  when missing and never chowned (with the automount on, the look mounts the share: root is `nobody` there)
+- `docs/config.md`: the exports, `vers3=n`, the disk's line and nfsd's drop-in, the clients' options, what is not
+  set (`hard`, a name)
+- In a lab: a domain user's home made by the timer and mounted at login; root squashed; the mesh down on a client:
+  `ssh` and `sudo` 0.2 s; the server off and the client rebooted: back in 41 s, a look into the share fails after
+  15 s per attempt (uutils' `ls` makes two), the server back: answers at once. Second run `changed=0`
+- `./test`: all passed
+
+Next: role `munge` and the Slurm roles (the lab's plan, Task 8).
+
 ## 2026-12-03: role `wg_mesh` (0.3.0), `docs/config.md`'s first part
 
 - **Done:** role `wg_mesh`: one member of a full WireGuard mesh, `wg-quick@<wg_mesh_interface>`, every other member

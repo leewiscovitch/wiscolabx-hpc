@@ -1,0 +1,15 @@
+---
+# What logind does when the lid is closed, on battery, on mains and docked alike (logind.conf(5): ignore, poweroff,
+# reboot, halt, kexec, suspend, hibernate, hybrid-sleep, suspend-then-hibernate, lock, factory-reset). A compute
+# node works with its lid shut: ignore
+laptop_server_lid: ignore
+# false: every sleep target masked, so nothing (a key, an idle timer, a desktop's menu) can put the machine to
+# sleep. A node asleep is a node Slurm marks DOWN with its jobs lost, and nothing on the network can wake it.
+# true: the targets unmasked again (the role leaves them as systemd ships them)
+laptop_server_sleep: false
+laptop_server_sleep_targets:
+  - sleep.target
+  - suspend.target
+  - hibernate.target
+  - hybrid-sleep.target
+  - suspend-then-hibernate.target

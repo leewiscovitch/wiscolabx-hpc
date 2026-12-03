@@ -1,0 +1,7 @@
+---
+# SIGHUP makes logind read its config again. A restart of systemd-logind would end the login sessions, the one
+# running this play among them
+- name: Reload logind
+  become: true
+  ansible.builtin.command: systemctl kill --signal=HUP systemd-logind
+  changed_when: true

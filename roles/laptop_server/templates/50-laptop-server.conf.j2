@@ -1,0 +1,6 @@
+# {{ ansible_managed | default('Managed by Ansible') }} (role wiscolabx.hpc.laptop_server)
+# The lid's switch, on battery, on mains and docked: one value for all three (logind.conf(5))
+[Login]
+HandleLidSwitch={{ laptop_server_lid }}
+HandleLidSwitchExternalPower={{ laptop_server_lid }}
+HandleLidSwitchDocked={{ laptop_server_lid }}

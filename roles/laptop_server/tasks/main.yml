@@ -1,0 +1,36 @@
+---
+# A laptop as a server: the lid can be shut and nothing sleeps. Steps by hand: README.md
+- name: The variables
+  ansible.builtin.assert:
+    that:
+      - laptop_server_lid in ['ignore', 'poweroff', 'reboot', 'halt', 'kexec', 'suspend', 'hibernate',
+        'hybrid-sleep', 'suspend-then-hibernate', 'lock', 'factory-reset']
+      - laptop_server_sleep is boolean
+    fail_msg: "laptop_server_lid must be one of logind's lid actions (logind.conf(5)); laptop_server_sleep true or false"
+    quiet: true
+
+- name: Logind's drop-in folder
+  become: true
+  ansible.builtin.file:
+    path: /etc/systemd/logind.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: The lid's action
+  become: true
+  ansible.builtin.template:
+    src: 50-laptop-server.conf.j2
+    dest: /etc/systemd/logind.conf.d/50-laptop-server.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload logind
+
+- name: The sleep targets masked (or not)
+  become: true
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    masked: "{{ not laptop_server_sleep }}"
+  loop: "{{ laptop_server_sleep_targets }}"

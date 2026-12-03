@@ -1,0 +1,47 @@
+---
+# Role laptop_server: logind's drop-in (the three lid keys, one value) and the defaults (lid ignored, no sleep, the
+# five sleep targets). Rendered twice: with the default and with another value, so the value is the variable's.
+- name: laptop_server | its defaults
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/../roles/laptop_server/defaults/main.yml"
+    name: laptop_server_test_defaults
+
+- name: laptop_server | the defaults are a server's
+  ansible.builtin.assert:
+    that:
+      - laptop_server_test_defaults.laptop_server_lid == 'ignore'
+      - laptop_server_test_defaults.laptop_server_sleep == false
+      - laptop_server_test_defaults.laptop_server_sleep_targets | sort ==
+        ['hibernate.target', 'hybrid-sleep.target', 'sleep.target', 'suspend-then-hibernate.target', 'suspend.target']
+    quiet: true
+
+- name: laptop_server | logind's drop-in, rendered
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/laptop_server/templates/50-laptop-server.conf.j2"
+    dest: "{{ hpc_test_dir.path }}/50-laptop-server-{{ item }}.conf"
+    mode: "0644"
+  vars:
+    laptop_server_lid: "{{ item }}"
+  loop: [ignore, lock]
+
+- name: laptop_server | the drop-in, read back
+  ansible.builtin.slurp:
+    src: "{{ hpc_test_dir.path }}/50-laptop-server-{{ item }}.conf"
+  loop: [ignore, lock]
+  register: laptop_server_test_text
+
+- name: laptop_server | one [Login] section, the three lid keys, each the variable's value
+  vars:
+    text: "{{ item.content | b64decode }}"
+    keys: "{{ text | regex_findall('(?m)^(HandleLid\\w*)=(\\S+)$') }}"
+  ansible.builtin.assert:
+    that:
+      - text is search('(?m)^\\[Login\\]$')
+      - text | regex_findall('(?m)^\\[') | length == 1
+      - keys | map('first') | sort == ['HandleLidSwitch', 'HandleLidSwitchDocked', 'HandleLidSwitchExternalPower']
+      - keys | map('last') | unique == [item.item]
+    fail_msg: "{{ text }}"
+    quiet: true
+  loop: "{{ laptop_server_test_text.results }}"
+  loop_control:
+    label: "{{ item.item }}"

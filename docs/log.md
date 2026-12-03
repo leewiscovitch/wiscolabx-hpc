@@ -2,6 +2,17 @@
 
 Newest first. Each entry: what was done, what's next.
 
+## 2026-12-03: role `laptop_server` (0.2.0)
+
+- **Done:** role `laptop_server`: logind's drop-in `50-laptop-server.conf` (the three lid keys, one value,
+  `laptop_server_lid`, default `ignore`), reloaded by SIGHUP (a restart would end the login sessions); the five sleep
+  targets masked (`laptop_server_sleep: false`). Its render case first, seen to fail (no role), then passing; its
+  README with the steps by hand. No `meta/main.yml`: a role in a collection needs none, and an `author` there is a
+  name the values test refuses
+- `./test`: all passed
+
+Next: the lab's first laptop runs it (its proof: the lid shut a minute, SSH answering); then `wg_mesh`.
+
 ## 2026-12-03: the empty collection
 
 - **Done:** `galaxy.yml` (`wiscolabx.hpc` 0.1.0), `meta/runtime.yml`, `AGENTS.md` (the rules), `README.md` (the

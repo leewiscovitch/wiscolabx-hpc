@@ -7,7 +7,8 @@ environment: names, addresses, keys and the directory come in as variables.
 Written for a home lab (three small VMs on Proxmox, laptops as compute nodes); a later project builds the same in
 AWS (`docs/aws.md` maps each piece).
 
-**Status:** the empty collection. The roles come one at a time, each with its `README.md` (`CHANGELOG.md`).
+**Status:** the roles `laptop_server`, `wg_mesh`, `hpc_storage`, `hpc_mounts` so far; the rest come one at a time,
+each with its `README.md` (`CHANGELOG.md`).
 
 ## The cluster
 

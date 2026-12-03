@@ -1,0 +1,10 @@
+# Written by Ansible (role hpc_storage)
+[Unit]
+Description=A home for each member of {{ hpc_storage_home_group }}, every {{ hpc_storage_home_interval }}
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec={{ hpc_storage_home_interval }}
+
+[Install]
+WantedBy=timers.target

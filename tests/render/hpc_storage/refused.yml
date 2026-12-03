@@ -1,0 +1,31 @@
+---
+# One bad set of values (hpc_storage_test_bad: {what, vars}) given to role hpc_storage's checks, which must refuse
+# it. Included by ../hpc_storage.yml once per bad set; in a folder of its own so render.yml does not take it for a case.
+- name: hpc_storage | refused? {{ hpc_storage_test_bad.what }}
+  vars:
+    hpc_storage_test_given: "{{ hpc_storage_test_vars | combine(hpc_storage_test_bad.vars) }}"
+  block:
+    - name: hpc_storage | the checks, given {{ hpc_storage_test_bad.what }}
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../roles/hpc_storage/tasks/assert.yml"
+      vars:
+        hpc_storage_device: "{{ hpc_storage_test_given.hpc_storage_device }}"
+        hpc_storage_fstype: "{{ hpc_storage_test_given.hpc_storage_fstype }}"
+        hpc_storage_mount: "{{ hpc_storage_test_given.hpc_storage_mount }}"
+        hpc_storage_exports: "{{ hpc_storage_test_given.hpc_storage_exports }}"
+        hpc_storage_home_group: "{{ hpc_storage_test_given.hpc_storage_home_group }}"
+        hpc_storage_home_root: "{{ hpc_storage_test_given.hpc_storage_home_root }}"
+
+    - name: hpc_storage | the checks let it through
+      ansible.builtin.set_fact:
+        hpc_storage_test_let_through: true
+
+    - name: hpc_storage | so the test fails
+      ansible.builtin.fail:
+        msg: "role hpc_storage's checks let {{ hpc_storage_test_bad.what }} through"
+  rescue:
+    - name: hpc_storage | it was the checks that refused, not the test
+      ansible.builtin.assert:
+        that:
+          - not (hpc_storage_test_let_through | default(false))
+        fail_msg: "{{ ansible_failed_result.msg | default('') }}"
+        quiet: true

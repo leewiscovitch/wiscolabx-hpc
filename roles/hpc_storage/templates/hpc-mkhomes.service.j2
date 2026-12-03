@@ -1,0 +1,9 @@
+# Written by Ansible (role hpc_storage): a home for each member of {{ hpc_storage_home_group }}
+[Unit]
+Description=A home in {{ hpc_storage_home_root }} for each member of {{ hpc_storage_home_group }}
+After=sssd.service
+RequiresMountsFor={{ hpc_storage_home_root }}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hpc-mkhomes {{ hpc_storage_home_group }} {{ hpc_storage_home_root }}

@@ -1,0 +1,168 @@
+---
+# An NFSv4 file server on one data disk: the file system (made only on an empty disk), the mount, the folders, the
+# exports (root_squash always), and a home for each member of a group, by a timer. Steps by hand: README.md
+- name: The variables
+  ansible.builtin.include_tasks: assert.yml
+
+- name: The NFS server
+  become: true
+  ansible.builtin.apt:
+    name: nfs-kernel-server
+    state: present
+  register: hpc_storage_package
+
+# The disk, found by its stable name; resolved to see it is a disk at all
+- name: The data disk is there
+  ansible.builtin.stat:
+    path: "{{ hpc_storage_device }}"
+  register: hpc_storage_device_stat
+
+- name: The data disk, refused if missing
+  ansible.builtin.assert:
+    that:
+      - hpc_storage_device_stat.stat.exists
+      - hpc_storage_device_stat.stat.lnk_source is defined or hpc_storage_device_stat.stat.isblk
+    fail_msg: "{{ hpc_storage_device }} is not there"
+    quiet: true
+
+# blkid -p reads the disk itself (not a cache): exit 2 means no signature at all (no file system, no partition
+# table). Only then is a file system made. Anything else on it, of another type, stops the role: never overwritten
+- name: What the data disk holds
+  become: true
+  ansible.builtin.command:
+    cmd: blkid -p -o export {{ hpc_storage_device }}
+  register: hpc_storage_blkid
+  changed_when: false
+  failed_when: hpc_storage_blkid.rc not in [0, 2]
+  check_mode: false
+
+- name: The data disk holds no other file system and no partition table
+  vars:
+    hpc_storage_found: "{{ dict(hpc_storage_blkid.stdout_lines | select('search', '=') | map('split', '=', 1)) }}"
+  ansible.builtin.assert:
+    that:
+      - hpc_storage_blkid.rc == 2 or hpc_storage_found.TYPE | default('') == hpc_storage_fstype
+    fail_msg: >-
+      {{ hpc_storage_device }} already holds something else ({{ hpc_storage_blkid.stdout_lines | join(' ') }}):
+      not touched. Wipe it by hand if that is meant (README.md)
+    quiet: true
+
+- name: The file system, on the empty disk
+  become: true
+  ansible.builtin.command:
+    cmd: mkfs.{{ hpc_storage_fstype }} -q {{ hpc_storage_device }}
+  when: hpc_storage_blkid.rc == 2
+  changed_when: true
+
+- name: The mount point
+  become: true
+  ansible.builtin.file:
+    path: "{{ hpc_storage_mount }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: The data disk in fstab
+  become: true
+  ansible.builtin.blockinfile:
+    path: /etc/fstab
+    marker: "# {mark} hpc_storage (Ansible)"
+    block: "{{ lookup('ansible.builtin.template', 'fstab.j2') }}"
+  register: hpc_storage_fstab
+
+# systemd reads fstab into its units only at a reload; then the mount by its unit (/srv/hpc -> srv-hpc.mount)
+- name: The data disk's mount unit
+  ansible.builtin.command:
+    cmd: systemd-escape -p --suffix=mount {{ hpc_storage_mount }}
+  register: hpc_storage_mount_unit
+  changed_when: false
+  check_mode: false
+
+- name: The data disk, mounted
+  become: true
+  ansible.builtin.systemd_service:
+    name: "{{ hpc_storage_mount_unit.stdout }}"
+    state: started
+    daemon_reload: "{{ hpc_storage_fstab is changed }}"
+  when: not (ansible_check_mode and hpc_storage_fstab is changed)
+
+- name: The folders on the data disk
+  become: true
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode | default('0755') }}"
+  loop: "{{ hpc_storage_dirs }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# nfsd is not started without the data disk: else it would export the empty mount point on the root disk
+- name: The NFS server waits for the data disk
+  become: true
+  block:
+    - name: The NFS server | its drop-in folder
+      ansible.builtin.file:
+        path: /etc/systemd/system/nfs-server.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: The NFS server | needs the data disk mounted
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/nfs-server.service.d/hpc-storage.conf
+        content: |
+          # Written by Ansible (role hpc_storage): nfsd only with the data disk mounted
+          [Unit]
+          RequiresMountsFor={{ hpc_storage_mount }}
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart the NFS server
+
+# exportfs and nfsd read these folders' files besides /etc/exports and /etc/nfs.conf; Ubuntu ships neither folder
+- name: The NFS server's drop-in folders
+  become: true
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [/etc/exports.d, /etc/nfs.conf.d]
+
+- name: The NFS server's settings (its versions)
+  become: true
+  ansible.builtin.template:
+    src: nfs.conf.j2
+    dest: /etc/nfs.conf.d/hpc-storage.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the NFS server
+
+- name: The exports
+  become: true
+  ansible.builtin.template:
+    src: exports.j2
+    dest: /etc/exports.d/hpc-storage.exports
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Export again
+
+- name: The NFS server, up and at every boot
+  become: true
+  ansible.builtin.systemd_service:
+    name: nfs-server
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and hpc_storage_package is changed)
+
+- name: The homes
+  ansible.builtin.include_tasks: homes.yml
+  when: hpc_storage_home_group | length > 0

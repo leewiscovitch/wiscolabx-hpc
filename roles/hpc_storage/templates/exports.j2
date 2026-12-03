@@ -1,0 +1,6 @@
+# Written by Ansible (role hpc_storage); changes here are overwritten. Applied with exportfs -ra.
+# NFSv4; root_squash on every export: a client's root is nobody here
+{% for e in hpc_storage_exports %}
+{{ e.path }} {% for c in e.clients %}{{ c }}({{ (e.options | reject('equalto', 'root_squash') | list + ['root_squash']) | join(',') }}){{ ' ' if not loop.last }}{% endfor %}
+
+{% endfor %}

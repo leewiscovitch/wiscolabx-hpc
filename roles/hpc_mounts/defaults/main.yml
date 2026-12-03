@@ -1,0 +1,10 @@
+---
+# The NFSv4 mounts: [{src, path}] (src "<server address>:<exported path>", the server by address: a name would wait
+# for DNS at each mount). Each is a systemd automount: mounted at the first look, never holding up a boot or a login
+hpc_mounts_mounts: []
+# Seconds systemd gives a mount before it gives up (x-systemd.mount-timeout): a look into a mount whose server does
+# not answer fails after this, instead of hanging until it answers
+hpc_mounts_timeout: 15
+# Units each mount is ordered after (x-systemd.after), e.g. the network the server is reached over
+# (wg-quick@wg-mesh.service): at a shutdown the mounts are let go before that network goes down
+hpc_mounts_after: []

@@ -1,0 +1,5 @@
+# The NFS mounts (role hpc_mounts): automounts, never holding up a boot or a login
+{% for m in hpc_mounts_mounts %}
+{{ m.src }} {{ m.path }} nfs4 {{ (['x-systemd.automount', '_netdev', 'nofail', 'x-systemd.mount-timeout=' ~ hpc_mounts_timeout]
+   + (hpc_mounts_after | map('regex_replace', '^', 'x-systemd.after=') | list)) | join(',') }} 0 0
+{% endfor %}

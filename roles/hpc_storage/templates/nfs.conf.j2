@@ -1,0 +1,3 @@
+# Written by Ansible (role hpc_storage); read by nfsd at its start (a restart applies a change)
+[nfsd]
+vers3={{ 'y' if hpc_storage_nfs3 | bool else 'n' }}

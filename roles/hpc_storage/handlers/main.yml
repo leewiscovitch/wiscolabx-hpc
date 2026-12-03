@@ -1,0 +1,18 @@
+---
+# exportfs -ra: the exports read again and applied to the running server; clients keep their mounts
+- name: Export again
+  become: true
+  ansible.builtin.command:
+    cmd: exportfs -ra
+  changed_when: true
+  when: not (ansible_check_mode and hpc_storage_package is changed)
+
+# A restart: what nfsd reads only at start (its versions, the unit's drop-in). Clients see a short pause (their hard
+# mounts wait and go on). Not in a dry run before the server is installed: the unit does not exist yet
+- name: Restart the NFS server
+  become: true
+  ansible.builtin.systemd_service:
+    name: nfs-server
+    state: restarted
+    daemon_reload: true
+  when: not (ansible_check_mode and hpc_storage_package is changed)

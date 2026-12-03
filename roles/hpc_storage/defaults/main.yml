@@ -1,0 +1,23 @@
+---
+# Required: the data disk, by a stable name (/dev/disk/by-id/..., by-path, by-uuid): never a bare /dev/sdX, which can
+# change between boots. A file system is made on it only if it holds none (blkid finds nothing); one of another
+# type stops the role
+hpc_storage_device: ""
+# The file system made on an empty device, and the one expected on a used device
+hpc_storage_fstype: ext4
+# Where the data disk is mounted; every export and the homes' root are below it
+hpc_storage_mount: /srv/hpc
+# Folders made on the data disk, after it is mounted: [{path, owner, group, mode}] (owner and group by name or id;
+# a domain group works where the server knows it)
+hpc_storage_dirs: []
+# The exports, NFSv4: [{path, clients, options}]. path: below hpc_storage_mount. clients: a list of addresses or
+# networks (198.51.100.0/24), never "*". options: a list (rw, sync, no_subtree_check); root_squash is always added
+# and no_root_squash refused: a client's root is nobody on the share
+hpc_storage_exports: []
+# NFSv3 as well as v4 (rpcbind, mountd and statd for clients). false: v4 only, one TCP port (2049)
+hpc_storage_nfs3: false
+# The homes: for each member of this group a folder in hpc_storage_home_root (0700, the user's), by a script and a
+# timer every hpc_storage_home_interval. Empty group: no script, no timer
+hpc_storage_home_group: ""
+hpc_storage_home_root: ""
+hpc_storage_home_interval: 5min

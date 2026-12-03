@@ -1,0 +1,24 @@
+---
+# The role's variables, checked before anything is installed or written (also tests/render/hpc_storage.yml's)
+- name: The variables
+  vars:
+    hpc_storage_all_options: "{{ hpc_storage_exports | map(attribute='options') | flatten }}"
+    hpc_storage_all_clients: "{{ hpc_storage_exports | map(attribute='clients') | flatten }}"
+    hpc_storage_paths: "{{ hpc_storage_exports | map(attribute='path') | list }}"
+  ansible.builtin.assert:
+    that:
+      - hpc_storage_device is match('^/dev/disk/by-(id|path|uuid|partuuid|label)/[^/]+$')
+      - hpc_storage_mount is match('^/[^\s]+$')
+      - hpc_storage_exports | length > 0
+      - "'no_root_squash' not in hpc_storage_all_options"
+      - hpc_storage_all_clients | length > 0
+      - hpc_storage_all_clients | select('search', '[*?]') | list | length == 0
+      - hpc_storage_paths | unique | length == hpc_storage_paths | length
+      - hpc_storage_paths | select('match', '^' ~ (hpc_storage_mount | regex_escape) ~ '/[^\s]+$') | list | length
+        == hpc_storage_paths | length
+      - hpc_storage_home_group == '' or hpc_storage_home_root is match('^' ~ (hpc_storage_mount | regex_escape) ~ '/')
+    fail_msg: >-
+      hpc_storage_device must be a stable name (/dev/disk/by-id/...); every export below hpc_storage_mount
+      ({{ hpc_storage_mount }}), once, with named clients (no "*") and never no_root_squash; hpc_storage_home_root
+      below hpc_storage_mount when hpc_storage_home_group is set
+    quiet: true

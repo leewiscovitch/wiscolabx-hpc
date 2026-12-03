@@ -4,6 +4,7 @@
 # 1. tests/no_values_test.sh: no value of a real lab in a tracked file
 # 2. ansible-lint: the production profile (.ansible-lint)
 # 3. tests/render.yml: each role's templates rendered with made-up values, the text asserted on
+# 4. tests/mkhomes_test.sh: role hpc_storage's homes script, against a fake getent
 set -uo pipefail
 cd "$(dirname "$0")"
 
@@ -15,6 +16,7 @@ run() {
 run tests/no_values_test.sh
 run ansible-lint
 run ansible-playbook tests/render.yml
+run tests/mkhomes_test.sh
 
 if [ "$fail" -ne 0 ]; then
   echo "test: FAILED (above)" >&2

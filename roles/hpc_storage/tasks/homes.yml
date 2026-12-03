@@ -1,0 +1,39 @@
+---
+# A home for each member of hpc_storage_home_group, made here on the server (it knows the ids) by files/mkhomes.sh,
+# every hpc_storage_home_interval and once at once. Nothing is ever removed
+- name: The homes | the script
+  become: true
+  ansible.builtin.copy:
+    src: mkhomes.sh
+    dest: /usr/local/sbin/hpc-mkhomes
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: The homes | the service and the timer
+  become: true
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [hpc-mkhomes.service, hpc-mkhomes.timer]
+  register: hpc_storage_home_units
+
+- name: The homes | the timer, on and at every boot
+  become: true
+  ansible.builtin.systemd_service:
+    name: hpc-mkhomes.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ hpc_storage_home_units is changed }}"
+  when: not (ansible_check_mode and hpc_storage_home_units is changed)
+
+# The first run now, not in five minutes, when the units are new or changed
+- name: The homes | made now
+  become: true
+  ansible.builtin.systemd_service:
+    name: hpc-mkhomes.service
+    state: started
+  when: hpc_storage_home_units is changed and not ansible_check_mode

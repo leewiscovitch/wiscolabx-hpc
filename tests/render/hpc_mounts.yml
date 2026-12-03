@@ -1,0 +1,44 @@
+---
+# Role hpc_mounts: the client's fstab block, one line per mount: NFSv4, a systemd automount that never holds up a
+# boot or a login (x-systemd.automount, _netdev, nofail, the mount timeout), ordered after the units named. Rendered
+# twice: with the after-units and without, so each option is the variables'.
+- name: hpc_mounts | the fstab block, rendered
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/hpc_mounts/templates/fstab.j2"
+    dest: "{{ hpc_test_dir.path }}/hpc_mounts-{{ item.name }}"
+    mode: "0644"
+  vars:
+    hpc_mounts_mounts:
+      - {src: "198.51.100.3:/srv/test/home", path: /test/home}
+      - {src: "198.51.100.3:/srv/test/apps", path: /opt/testapps}
+    hpc_mounts_timeout: "{{ item.timeout }}"
+    hpc_mounts_after: "{{ item.after }}"
+  loop:
+    - {name: after, timeout: 15, after: [wg-quick@wg-test.service]}
+    - {name: plain, timeout: 9, after: []}
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: hpc_mounts | the block, read back
+  ansible.builtin.slurp:
+    src: "{{ hpc_test_dir.path }}/hpc_mounts-{{ item }}"
+  loop: [after, plain]
+  register: hpc_mounts_test_text
+
+- name: hpc_mounts | one line per mount, each with the options
+  vars:
+    after: "{{ hpc_mounts_test_text.results[0].content | b64decode }}"
+    plain: "{{ hpc_mounts_test_text.results[1].content | b64decode }}"
+    after_lines: "{{ after | regex_findall('(?m)^[^#\\s].*$') }}"
+    plain_lines: "{{ plain | regex_findall('(?m)^[^#\\s].*$') }}"
+  ansible.builtin.assert:
+    that:
+      - after_lines | length == 2
+      - after_lines[0] == '198.51.100.3:/srv/test/home /test/home nfs4 '
+        ~ 'x-systemd.automount,_netdev,nofail,x-systemd.mount-timeout=15,x-systemd.after=wg-quick@wg-test.service 0 0'
+      - after_lines[1] is match('^198\\.51\\.100\\.3:/srv/test/apps /opt/testapps nfs4 ')
+      - plain_lines | length == 2
+      - plain_lines[0] == '198.51.100.3:/srv/test/home /test/home nfs4 x-systemd.automount,_netdev,nofail,x-systemd.mount-timeout=9 0 0'
+      - plain is not search('x-systemd.after')
+    fail_msg: "{{ after }}\n---\n{{ plain }}"
+    quiet: true

@@ -51,6 +51,7 @@ The aim is understanding as much as a working cluster: every value the roles set
 3. `ansible-playbook tests/render.yml`: on this machine only, each role's templates rendered with made-up values
    into a temporary folder and the text asserted on. A role's case is `tests/render/<role>.yml`, written before
    the template and seen to fail first
+4. `tests/mkhomes_test.sh`: role `hpc_storage`'s homes script, run against a fake `getent` in a temporary folder
 
 There is no CI. The real test is a lab's playbook against real machines, which that lab's repo records.
 

@@ -3,6 +3,17 @@
 Newest first. The version is `galaxy.yml`'s; each lab installs the collection at a commit, so a change that
 alters a role's variables or behaviour also says so here.
 
+## 0.4.0 (2026-12-03)
+
+- Role `hpc_storage`: an NFSv4 server on one data disk (a file system made only on an empty disk, `blkid -p`
+  first; a stable device name required), the folders, the exports (`root_squash` added, `no_root_squash` and `*`
+  refused), nfsd only with the disk mounted, NFSv3 off (`hpc_storage_nfs3`), and a home for each member of
+  `hpc_storage_home_group` by a timer (`files/mkhomes.sh`, its test `tests/mkhomes_test.sh`). Required:
+  `hpc_storage_device`, `hpc_storage_exports`
+- Role `hpc_mounts`: NFSv4 shares as systemd automounts from fstab (`nofail`, `_netdev`, the mount timeout
+  `hpc_mounts_timeout`, `x-systemd.after` for `hpc_mounts_after`). Required: `hpc_mounts_mounts`
+- Render cases `tests/render/hpc_storage.yml`, `hpc_mounts.yml`
+
 ## 0.3.0 (2026-12-03)
 
 - Role `wg_mesh`: one member of a WireGuard mesh (`wg-quick@<wg_mesh_interface>`, every other member a peer with

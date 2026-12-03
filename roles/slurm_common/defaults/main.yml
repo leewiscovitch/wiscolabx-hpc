@@ -27,6 +27,9 @@ slurm_common_def_mem_per_cpu: 0
 slurm_common_priority_weight_fairshare: 0
 # How often, in minutes, the usage behind fair share is recalculated (PriorityCalcPeriod); 0: no line, Slurm's 5
 slurm_common_priority_calc_period: 0
+# What happens to a job that asks more than its partition allows (EnforcePartLimits: ALL, ANY or NO); empty: no line,
+# Slurm's NO, and such a job is accepted and waits for ever (docs/config.md "EnforcePartLimits")
+slurm_common_enforce_part_limits: ""
 # Required: the partitions, each {name, nodes: [node names], max_time: <D-HH:MM:SS>, default: true on exactly one,
 # priority_tier: optional}
 slurm_common_partitions: []

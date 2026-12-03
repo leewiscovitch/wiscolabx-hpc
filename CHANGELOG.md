@@ -8,7 +8,8 @@ alters a role's variables or behaviour also says so here.
 - Role `slurm_accounts`: accounts and users added to the accounting database with `sacctmgr` when missing, never
   changed or removed (`slurm_accounts_accounts`, `slurm_accounts_users`, `slurm_accounts_organization`)
 - Role `slurm_common`: `slurm_common_priority_weight_fairshare` (`PriorityWeightFairshare=`) and
-  `slurm_common_priority_calc_period` (`PriorityCalcPeriod=`), none by default
+  `slurm_common_priority_calc_period` (`PriorityCalcPeriod=`), `slurm_common_enforce_part_limits`
+  (`EnforcePartLimits=`), none by default
 - `tests/config_documented_test.sh`: every key of the rendered Slurm files has its heading in `docs/config.md`;
   `tests/render.yml` can keep the rendered files (`HPC_RENDER_KEEP`) for it
 

@@ -350,6 +350,18 @@ daemons that run).
   on a cluster of thousands of jobs is a load on slurmctld (a lab of three laptops never feels it)
 - **Where it shows:** `scontrol show config | grep Priority`; `sprio -l`; `sshare -a`
 
+### `EnforcePartLimits=ALL` (`slurm_common_enforce_part_limits`)
+
+- **Does:** whether `sbatch`/`srun` refuse a job that asks more than a partition allows (`MaxTime`, here); `ALL`:
+  refused if it breaks the limit of any partition it asked for
+- **Why this value:** Slurm's default `NO` accepts the job and leaves it `PENDING` with the reason
+  `PartitionTimeLimit` for ever (seen: `sbatch -p debug -t 45`, with `debug` at 30 minutes). A refusal at once, with
+  the reason, is what a user can act on
+- **When it is wrong:** `NO`: jobs that can never run sit in the queue; `ANY` with several partitions: a job is
+  accepted if one fits, and a user may not know which
+- **Where it shows:** `sbatch: error: Batch job submission failed: Requested time limit is invalid (missing or
+  exceeds some limit)`; `scontrol show config | grep EnforcePartLimits`
+
 ### `ProctrackType=proctrack/cgroup`
 
 - **Does:** keeps track of a job's processes by its cgroup, so none escapes (a daemon a job starts is still the

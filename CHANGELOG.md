@@ -9,7 +9,8 @@ alters a role's variables or behaviour also says so here.
   a reboot only with `slurmd_kernel_reboot`), a drop-in with the units it starts after (`slurmd_after`) and
   `Restart=on-failure` (`slurmd_restart_sec`), the package, `slurmd` running
 - Role `slurm_client` (depends on `slurm_common`): Slurm's commands on the login machine
-- Role `slurm_common`: `slurm_common_slurmd_parameters` (`SlurmdParameters=`, none by default)
+- Role `slurm_common`: `slurm_common_slurmd_parameters` (`SlurmdParameters=`, none by default),
+  `slurm_common_def_mem_per_cpu` (`DefMemPerCPU=`, none by default)
 - Render case `tests/render/slurmd.yml`; `slurm_common.yml` checks the new line
 
 ## 0.5.0 (2026-12-03)

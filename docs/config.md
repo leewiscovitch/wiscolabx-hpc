@@ -5,7 +5,7 @@ the files around it (munge, the mesh, the NFS exports), one entry each. A value 
 default stands, and `scontrol show config` shows it. A value nobody can explain is not set.
 
 Grown with the roles: the mesh (`wg_mesh`), storage (`hpc_storage`, `hpc_mounts`), MUNGE (`munge`), and the
-controller's side of Slurm (`slurm_common`, `slurmdbd`, `slurmctld`) so far.
+Slurm (`slurm_common`, `slurmdbd`, `slurmctld`, `slurmd`, `slurm_client`) so far.
 
 ## How an entry reads
 
@@ -28,6 +28,7 @@ controller's side of Slurm (`slurm_common`, `slurmdbd`, `slurmctld`) so far.
 | `/etc/slurm/slurm.conf`, `cgroup.conf`, `gres.conf` | `slurm_common` | the same, the same bytes on all |
 | `/etc/slurm/slurmdbd.conf`, `/etc/mysql/mariadb.conf.d/60-slurmdbd.cnf`, `slurmdbd.service.d/ready.conf` | `slurmdbd` | the controller |
 | `slurmctld.service.d/after.conf` | `slurmctld` | the controller |
+| `slurmd.service.d/after.conf`, `/etc/default/grub.d/90-slurmd.cfg` (only with arguments) | `slurmd` | the compute nodes |
 
 ## The mesh (`/etc/wireguard/<interface>.conf`, role `wg_mesh`)
 
@@ -276,6 +277,26 @@ daemons that run).
 - **When it is wrong:** left at the default: the error above at each start, harmless otherwise
 - **Where it shows:** `scontrol show config | grep MailProg`
 
+### `SlurmdParameters=allow_ecores` (`slurm_common_slurmd_parameters`)
+
+- **Does:** on a chip with fast and slow cores (Intel's hybrid chips: P-cores, E-cores, LP E-cores), slurmd counts
+  and hands out all of them. Without it slurmd narrows the machine to the P-cores on purpose: its log says
+  `Reduced original range from <all> to <P-cores> to only include p-cores`, and `slurmd -C` prints only those
+- **Why this value:** the compute nodes are laptops with such chips, where most cores are E-cores (a 12-core chip with
+  two P-cores: without it, 2 cores of 12 for jobs). Slurm's reason for leaving them out is that a parallel job runs
+  at the pace of its slowest core; on a cluster for learning, using the whole machine is worth more. With it, slurmd
+  finds one CPU per core (`CPUs=<cores>`, `ThreadsPerCore=1`; the P-cores' second threads are left to the system)
+  and checks the node line against that: no `config_overrides` needed (that one makes slurmd stop checking the
+  hardware at all)
+- **When it is wrong:** without it on such a chip, a line declaring the whole chip goes `INVAL` with `Low
+  socket*core*thread count`, and stays drained after the fix until `scontrol update nodename=<x> state=resume`. A
+  job's tasks land on cores of different speeds: timings vary with where a task ran
+- **Where it shows:** `scontrol show config | grep SlurmdParameters`; the slurmd log at start (`CPUs=... Cores=...`);
+  `srun -n<cores> grep Cpus_allowed_list /proc/self/status` (every core's first CPU once). `slurmd -C` does not
+  read it: it still prints the P-cores only
+- Not in the man page of every packaged version: it was found in the library (`strings libslurmfull.so | grep
+  ecores`) and proven by a run
+
 ### `SchedulerType=sched/backfill`
 
 - **Does:** besides starting jobs in priority order, starts a lower job early when it will end before the higher
@@ -295,6 +316,15 @@ daemons that run).
   it, a node line without `RealMemory=` has 1 MB to give and every job is refused (`Requested node configuration is
   not available`)
 - **Where it shows:** `scontrol show config | grep Select`; `scontrol show node` (`CfgTRES`, `AllocTRES`)
+
+### `DefMemPerCPU=1000` (`slurm_common_def_mem_per_cpu`)
+
+- **Does:** the memory (MB) a job gets for each of its CPUs when it asks none (`--mem`, `--mem-per-cpu`)
+- **Why this value:** without it a job that asks no memory gets all of the node's memory, and with `CR_Core_Memory`
+  one 1-core job then fills a node (seen: a second 1-CPU job waited with `(Resources)` beside 11 idle cores). The
+  lab's value: a little under the nodes' memory over their CPUs (14000 MB over 12 CPUs: 1166), round
+- **When it is wrong:** too high: fewer jobs fit than cores; too low: jobs that ask nothing die with `Out Of Memory`
+- **Where it shows:** `scontrol show config | grep DefMemPerCPU`; `squeue -o "%i %C %m"` (the memory each job got)
 
 ### `PriorityType=priority/multifactor`
 
@@ -364,7 +394,8 @@ daemons that run).
   prints, and is the lab's to set; `RealMemory` a little under what the machine has, so the system keeps some.
   `Gres` counts each node's `gres` entries by name and type
 - **When it is wrong:** more than the machine has: the node goes `INVAL` / `DRAIN` with `Low socket*core*thread
-  count` or `Low RealMemory`. A wrong `NodeAddr`: the node stays `DOWN`, `Not responding`
+  count` or `Low RealMemory`, and stays drained once fixed until `scontrol update nodename=<x> state=resume`. A
+  wrong `NodeAddr`: the node stays `DOWN`, `Not responding`. A hybrid chip: see `SlurmdParameters` above
 - **Where it shows:** `scontrol show node <name>`; `sinfo -N -l`. Before its `slurmd` runs a node is `unk`
 
 ### `PartitionName=<name> Nodes=<list> [Default=YES] MaxTime=<time> [PriorityTier=<n>]` (`slurm_common_partitions`)
@@ -476,7 +507,7 @@ Read by `slurmd` on each node when a job starts. What is in force for a job: `ca
   short: `sacctmgr` and purges fail with `Lock wait timeout exceeded`
 - **Where it shows:** `sudo mariadb -e "SHOW VARIABLES LIKE 'innodb_%'"`; the line above in `journalctl -u slurmdbd`
 
-## The daemons' units (drop-ins, roles `slurmdbd` and `slurmctld`)
+## The daemons' units (drop-ins, roles `slurmdbd`, `slurmctld`, `slurmd`)
 
 ### `ExecStartPost=-/usr/bin/timeout 30 /bin/sh -c 'until ss -Hltn sport = :6819 | grep -q .; do sleep 0.5; done'` (`slurmdbd.service.d/ready.conf`)
 
@@ -501,3 +532,29 @@ Read by `slurmd` on each node when a job starts. What is in force for a job: `ca
 - **When it is wrong:** without the mesh: slurmctld starts before its address is there; it listens on every address,
   so it is reachable once the mesh comes up, but its first contacts fail
 - **Where it shows:** `systemctl show slurmctld -p After -p Wants`
+
+### `After=`, `Wants=`, `Restart=on-failure`, `RestartSec=10` (`slurmd.service.d/after.conf`, `slurmd_after`, `slurmd_restart_sec`)
+
+- **Does:** slurmd starts after these units and pulls them in; if it exits with an error, systemd starts it again
+  10 s later (the package's unit never restarts it)
+- **Why this value:** the lab names the mesh's unit (slurmctld reaches the node at its mesh address), `munge` (already
+  in the package's `After`, named for clarity) and the shares' automount units (a job's working folder may be on
+  them; an automount costs nothing until used). The restart: a slurmd that dies at a boot (no mesh yet, a fault)
+  tries again instead of leaving the node `DOWN` for good. 10 s is short enough for a laptop that just booted and
+  long enough to stay under systemd's start limit (5 starts in 10 s)
+- **When it is wrong:** without the mesh: slurmd starts before its address exists, its registration fails until the
+  next try; without the restart, a slurmd that failed once stays dead and the node `down*`
+- **Where it shows:** `systemctl show slurmd -p After -p Wants -p Restart -p RestartUSec`
+
+## The kernel's arguments (`/etc/default/grub.d/90-slurmd.cfg`, role `slurmd`)
+
+### `GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT <args>"` (`slurmd_kernel_args`, `slurmd_kernel_reboot`)
+
+- **Does:** adds arguments to the kernel's command line at the next boot (GRUB only); `slurmd_kernel_reboot` lets
+  the role reboot a machine whose running kernel lacks one of them
+- **Why this value:** none by default. The case it was made for, `nosmt` (one thread per core, so `ThreadsPerCore=1`
+  matches the hardware), turned out not needed on a hybrid chip: with `allow_ecores` slurmd counts one CPU per core
+  by itself. Kept for a chip where it is
+- **When it is wrong:** an argument the kernel does not know is ignored with a line in `dmesg`; a reboot without
+  `slurmd_kernel_reboot` never happens by itself: the role prints that one is needed
+- **Where it shows:** `cat /proc/cmdline`; `cat /etc/default/grub.d/90-slurmd.cfg`

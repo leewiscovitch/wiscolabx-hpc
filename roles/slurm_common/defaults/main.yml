@@ -19,6 +19,9 @@ slurm_common_nodes: []
 # slurmd's parameters (SlurmdParameters), comma-joined; empty: no line. config_overrides makes every slurmd take its
 # node's line as given instead of checking it against what it finds itself (docs/config.md "SlurmdParameters")
 slurm_common_slurmd_parameters: []
+# The memory a job gets per CPU when it asks none (DefMemPerCPU, MB); 0: no line, and Slurm's default gives such a
+# job all of the node's memory, so with CR_Core_Memory one job fills a node whatever its cores (docs/config.md)
+slurm_common_def_mem_per_cpu: 0
 # Required: the partitions, each {name, nodes: [node names], max_time: <D-HH:MM:SS>, default: true on exactly one,
 # priority_tier: optional}
 slurm_common_partitions: []

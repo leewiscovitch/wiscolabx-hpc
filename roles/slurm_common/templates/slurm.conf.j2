@@ -19,6 +19,9 @@ SchedulerType=sched/backfill
 SelectType=select/cons_tres
 SelectTypeParameters=CR_Core_Memory
 PriorityType=priority/multifactor
+{% if slurm_common_def_mem_per_cpu | int > 0 %}
+DefMemPerCPU={{ slurm_common_def_mem_per_cpu }}
+{% endif %}
 
 # A job's processes, held by cgroup v2 (cgroup.conf)
 ProctrackType=proctrack/cgroup

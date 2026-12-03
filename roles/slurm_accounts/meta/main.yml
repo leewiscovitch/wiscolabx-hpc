@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: Lee Wiscovitch
+  description: Slurm's accounts and users in the accounting database
+  license: MIT
+  min_ansible_version: "2.22"
+  platforms:
+    - name: Ubuntu
+      versions: [all]
+dependencies: []

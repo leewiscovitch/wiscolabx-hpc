@@ -1,0 +1,8 @@
+---
+# Accounts: [{name, description, parent, fairshare}]. parent and fairshare are optional (root, 1). The parent is
+# listed before its children. Added when `sacctmgr show assoc` does not have them, never changed or removed
+slurm_accounts_accounts: []
+# Users: [{name, account, fairshare}]: a user's association with one account (fairshare optional, 1)
+slurm_accounts_users: []
+# The organisation every account is made with (sacctmgr asks for one; it only labels)
+slurm_accounts_organization: example

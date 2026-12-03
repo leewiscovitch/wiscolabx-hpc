@@ -5,6 +5,7 @@
 # 2. ansible-lint: the production profile (.ansible-lint)
 # 3. tests/render.yml: each role's templates rendered with made-up values, the text asserted on
 # 4. tests/mkhomes_test.sh: role hpc_storage's homes script, against a fake getent
+# 5. tests/config_documented_test.sh: every key of the Slurm files has its heading in docs/config.md
 set -uo pipefail
 cd "$(dirname "$0")"
 
@@ -17,6 +18,7 @@ run tests/no_values_test.sh
 run ansible-lint
 run ansible-playbook tests/render.yml
 run tests/mkhomes_test.sh
+run tests/config_documented_test.sh
 
 if [ "$fail" -ne 0 ]; then
   echo "test: FAILED (above)" >&2

@@ -38,6 +38,8 @@
     slurm_common_partitions: "{{ slurm_common_test_vars.slurm_common_partitions }}"
     slurm_common_slurmd_parameters: "{{ slurm_common_test_extra.slurmd_parameters | default([]) }}"
     slurm_common_def_mem_per_cpu: "{{ slurm_common_test_extra.def_mem_per_cpu | default(0) }}"
+    slurm_common_priority_weight_fairshare: "{{ slurm_common_test_extra.priority_weight_fairshare | default(0) }}"
+    slurm_common_priority_calc_period: "{{ slurm_common_test_extra.priority_calc_period | default(0) }}"
 
 - name: slurm_common | the files, read back
   ansible.builtin.slurp:
@@ -83,12 +85,14 @@
       - text is search('(?m)^PartitionName=debug Nodes=node-a,node-b MaxTime=00:30:00 PriorityTier=2$')
       - text is not search('(?m)^SlurmdParameters=')
       - text is not search('(?m)^DefMemPerCPU=')
+      - text is not search('(?m)^PriorityWeightFairshare=')
+      - text is not search('(?m)^PriorityCalcPeriod=')
     fail_msg: "{{ text }}"
     quiet: true
 
 - name: slurm_common | slurmd's parameters and a default memory per CPU, given
   ansible.builtin.set_fact:
-    slurm_common_test_extra: {slurmd_parameters: [config_overrides], def_mem_per_cpu: 1000}
+    slurm_common_test_extra: {slurmd_parameters: [config_overrides], def_mem_per_cpu: 1000, priority_weight_fairshare: 10000, priority_calc_period: 1}
 
 - name: slurm_common | slurm.conf with them
   ansible.builtin.template:
@@ -111,6 +115,10 @@
       - text is search('(?m)^SlurmdParameters=config_overrides$')
       - text | regex_findall('(?m)^DefMemPerCPU=') | length == 1
       - text is search('(?m)^DefMemPerCPU=1000$')
+      - text | regex_findall('(?m)^PriorityWeightFairshare=') | length == 1
+      - text is search('(?m)^PriorityWeightFairshare=10000$')
+      - text | regex_findall('(?m)^PriorityCalcPeriod=') | length == 1
+      - text is search('(?m)^PriorityCalcPeriod=1$')
     fail_msg: "{{ text }}"
     quiet: true
 

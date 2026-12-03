@@ -52,6 +52,7 @@ The aim is understanding as much as a working cluster: every value the roles set
    into a temporary folder and the text asserted on. A role's case is `tests/render/<role>.yml`, written before
    the template and seen to fail first
 4. `tests/mkhomes_test.sh`: role `hpc_storage`'s homes script, run against a fake `getent` in a temporary folder
+5. `tests/config_documented_test.sh`: every key of the rendered Slurm files has a heading in `docs/config.md`
 
 There is no CI. The real test is a lab's playbook against real machines, which that lab's repo records.
 

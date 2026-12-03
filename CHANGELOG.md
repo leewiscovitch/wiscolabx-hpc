@@ -3,6 +3,15 @@
 Newest first. The version is `galaxy.yml`'s; each lab installs the collection at a commit, so a change that
 alters a role's variables or behaviour also says so here.
 
+## 0.7.0 (2026-12-03)
+
+- Role `slurm_accounts`: accounts and users added to the accounting database with `sacctmgr` when missing, never
+  changed or removed (`slurm_accounts_accounts`, `slurm_accounts_users`, `slurm_accounts_organization`)
+- Role `slurm_common`: `slurm_common_priority_weight_fairshare` (`PriorityWeightFairshare=`) and
+  `slurm_common_priority_calc_period` (`PriorityCalcPeriod=`), none by default
+- `tests/config_documented_test.sh`: every key of the rendered Slurm files has its heading in `docs/config.md`;
+  `tests/render.yml` can keep the rendered files (`HPC_RENDER_KEEP`) for it
+
 ## 0.6.0 (2026-12-03)
 
 - Role `slurmd` (depends on `slurm_common`): the kernel's arguments for GRUB (`slurmd_kernel_args`, e.g. `nosmt`;

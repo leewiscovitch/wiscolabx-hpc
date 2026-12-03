@@ -1,0 +1,42 @@
+---
+# Accounts and users in slurmdbd, with sacctmgr on the controller (the one host with the commands and munge that
+# reaches slurmdbd). Each is added only when `sacctmgr show assoc` does not have it, so a second run changes nothing;
+# the role never removes or edits one (that is Slurm's own tool, docs/hpc.md "Accounts"). Steps by hand: README.md
+- name: The associations the database has now
+  become: true
+  ansible.builtin.command: sacctmgr -nP show assoc format=account,user
+  register: slurm_accounts_assoc
+  changed_when: false
+  check_mode: false
+
+- name: Each account that is missing
+  become: true
+  ansible.builtin.command:
+    argv:
+      - sacctmgr
+      - -i
+      - add
+      - account
+      - "{{ item.name }}"
+      - "Description={{ item.description | default(item.name) }}"
+      - "Organization={{ slurm_accounts_organization }}"
+      - "Parent={{ item.parent | default('root') }}"
+      - "Fairshare={{ item.fairshare | default(1) }}"
+  loop: "{{ slurm_accounts_accounts }}"
+  when: (item.name ~ '|') not in slurm_accounts_assoc.stdout_lines
+  changed_when: true
+
+- name: Each user that is missing from its account
+  become: true
+  ansible.builtin.command:
+    argv:
+      - sacctmgr
+      - -i
+      - add
+      - user
+      - "{{ item.name }}"
+      - "Account={{ item.account }}"
+      - "Fairshare={{ item.fairshare | default(1) }}"
+  loop: "{{ slurm_accounts_users }}"
+  when: (item.account ~ '|' ~ item.name) not in slurm_accounts_assoc.stdout_lines
+  changed_when: true

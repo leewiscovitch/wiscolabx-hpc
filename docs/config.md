@@ -28,6 +28,7 @@ Slurm (`slurm_common`, `slurmdbd`, `slurmctld`, `slurmd`, `slurm_client`) so far
 | `/etc/slurm/slurm.conf`, `cgroup.conf`, `gres.conf` | `slurm_common` | the same, the same bytes on all |
 | `/etc/slurm/slurmdbd.conf`, `/etc/mysql/mariadb.conf.d/60-slurmdbd.cnf`, `slurmdbd.service.d/ready.conf` | `slurmdbd` | the controller |
 | `slurmctld.service.d/after.conf` | `slurmctld` | the controller |
+| accounts and users in the accounting database (not a file) | `slurm_accounts` | the controller |
 | `slurmd.service.d/after.conf`, `/etc/default/grub.d/90-slurmd.cfg` (only with arguments) | `slurmd` | the compute nodes |
 
 ## The mesh (`/etc/wireguard/<interface>.conf`, role `wg_mesh`)
@@ -333,9 +334,21 @@ daemons that run).
 
 - **Does:** a job's priority from weighted factors (age, fair share, size, partition, QOS) instead of its arrival
 - **Why this value:** fair share between the accounts is part of what is learned here. Until weights are set
-  (`PriorityWeight*`, all 0 now: a later step) every job has the same priority and the order is the arrival's
+  (`PriorityWeight*`: only the fair-share one is set, below) every job has the same priority and the order is the arrival's
 - **When it is wrong:** `priority/basic`: arrival order only, `sshare` shows nothing
 - **Where it shows:** `scontrol show config | grep Priority`; `sprio`, `sshare`
+
+### `PriorityWeightFairshare=10000` (`slurm_common_priority_weight_fairshare`), `PriorityCalcPeriod=1` (`slurm_common_priority_calc_period`)
+
+- **Does:** the first is the weight of the fair-share factor (0 to 1, how far an account is under its share) in a
+  job's priority; the second, in minutes, how often the usage behind it is recalculated
+- **Why this value:** without a weight every factor is 0 and fair share changes nothing. Fair share is the only
+  factor weighted (age, size and the rest stay 0), so the order of waiting jobs is its alone and `sprio` shows
+  one clear number. 10000 leaves room under it for others later. The period is Slurm's 5 minutes cut to 1 so a
+  test sees the usage move within the minute
+- **When it is wrong:** a weight of 0: `sprio` shows 0 for everyone, the order is the arrival's; a period of 1
+  on a cluster of thousands of jobs is a load on slurmctld (a lab of three laptops never feels it)
+- **Where it shows:** `scontrol show config | grep Priority`; `sprio -l`; `sshare -a`
 
 ### `ProctrackType=proctrack/cgroup`
 
@@ -509,6 +522,32 @@ Read by `slurmd` on each node when a job starts. What is in force for a job: `ca
 - **When it is wrong:** too large for the machine: MariaDB or slurmctld is killed for memory. The lock wait too
   short: `sacctmgr` and purges fail with `Lock wait timeout exceeded`
 - **Where it shows:** `sudo mariadb -e "SHOW VARIABLES LIKE 'innodb_%'"`; the line above in `journalctl -u slurmdbd`
+
+## Accounts (the accounting database, role `slurm_accounts`)
+
+`AccountingStorageEnforce=associations,limits,qos` makes every job belong to an account the database knows: a
+user's *association* with an account. `sacctmgr` writes them; the role adds what is missing and never removes.
+
+### An account under `root` (`slurm_accounts_accounts`: `name`, `description`, `parent`, `fairshare`)
+
+- **Does:** a group users belong to, and the unit fair share is shared out between. Accounts form a tree under
+  `root`; a child's usage counts for its parent
+- **Why this value:** two accounts under `root` with equal shares (`fairshare` 1 each): `research` and `teaching`,
+  so what one uses lowers its users' priority against the other's. Equal, because there is no reason yet to
+  favour one
+- **When it is wrong:** a job from a user with no association is refused (`Invalid account or account/partition
+  combination specified`); a parent that does not exist makes `sacctmgr add account` fail
+- **Where it shows:** `sacctmgr -nP show assoc format=account,user,share`; `sshare -a`
+
+### A user in an account (`slurm_accounts_users`: `name`, `account`, `fairshare`)
+
+- **Does:** the association that lets that user submit under that account; the user's `fairshare` is their
+  share inside the account
+- **Why this value:** every user of the group that may log in gets one, equal shares inside the account. The names
+  are the short names the directory's users have on the machines (`getent passwd`)
+- **When it is wrong:** a name the machine does not know is still added (sacctmgr does not ask the system); a user
+  in the directory but with no line here can log in and not submit
+- **Where it shows:** `sacctmgr -nP show assoc`; `sshare -a`; `sacct -u <name>`
 
 ## The daemons' units (drop-ins, roles `slurmdbd`, `slurmctld`, `slurmd`)
 

@@ -25,6 +25,15 @@
           loop_control:
             loop_var: hpc_test_case
       always:
+        - name: The rendered files kept where HPC_RENDER_KEEP says (tests/config_documented_test.sh reads them)
+          ansible.builtin.copy:
+            src: "{{ hpc_test_dir.path }}/"
+            dest: "{{ lookup('ansible.builtin.env', 'HPC_RENDER_KEEP') }}/"
+            mode: "0600"
+            directory_mode: "0700"
+            remote_src: true
+          when: lookup('ansible.builtin.env', 'HPC_RENDER_KEEP') | length > 0
+
         - name: Remove the temporary folder
           ansible.builtin.file:
             path: "{{ hpc_test_dir.path }}"

@@ -19,6 +19,12 @@ SchedulerType=sched/backfill
 SelectType=select/cons_tres
 SelectTypeParameters=CR_Core_Memory
 PriorityType=priority/multifactor
+{% if slurm_common_priority_weight_fairshare | int > 0 %}
+PriorityWeightFairshare={{ slurm_common_priority_weight_fairshare }}
+{% endif %}
+{% if slurm_common_priority_calc_period | int > 0 %}
+PriorityCalcPeriod={{ slurm_common_priority_calc_period }}
+{% endif %}
 {% if slurm_common_def_mem_per_cpu | int > 0 %}
 DefMemPerCPU={{ slurm_common_def_mem_per_cpu }}
 {% endif %}

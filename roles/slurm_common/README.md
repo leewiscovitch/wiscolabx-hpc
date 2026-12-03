@@ -19,6 +19,8 @@ roles can compare it across the machines (a node with another `slurm.conf` acts 
 | `slurm_common_partitions` | required | `[{name, nodes, max_time, default, priority_tier}]`: exactly one `default: true`; only nodes of the list |
 | `slurm_common_slurmd_parameters` | `[]` | `SlurmdParameters`, comma-joined (`config_overrides`); empty: no line |
 | `slurm_common_def_mem_per_cpu` | `0` | `DefMemPerCPU` (MB) for a job that asks no memory; `0`: no line (Slurm then gives it the whole node) |
+| `slurm_common_priority_weight_fairshare` | `0` | `PriorityWeightFairshare`; `0`: no line, every priority weight stays 0 |
+| `slurm_common_priority_calc_period` | `0` | `PriorityCalcPeriod` (minutes); `0`: no line (Slurm's 5) |
 | `slurm_common_uid`, `slurm_common_gid` | `64030` | the package's own id for `slurm` |
 
 The checks refuse: a node name or address twice, a node without its line, no default partition or two, a partition

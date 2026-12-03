@@ -1,0 +1,15 @@
+---
+# A changed slurm.conf is read by a daemon only at its start (or scontrol reconfigure, which not every key takes):
+# restart the Slurm daemons that run here, and leave the ones that do not or are not installed (systemctl
+# try-restart fails on a unit that does not exist). slurmdbd reads its own file
+- name: Restart the Slurm daemons that run
+  become: true
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      for unit in slurmctld slurmd; do
+        if systemctl --quiet is-active "$unit.service"; then systemctl restart "$unit.service"; echo "$unit"; fi
+      done
+    executable: /bin/bash
+  register: slurm_common_restarted
+  changed_when: slurm_common_restarted.stdout | length > 0

@@ -1,0 +1,5 @@
+# {{ ansible_managed | default('Managed by Ansible') }} (role slurmctld): slurmctld after these, and wanting them;
+# the package's unit stays as it is (/usr/lib/systemd/system/slurmctld.service)
+[Unit]
+After={{ slurmctld_after | join(' ') }}
+Wants={{ slurmctld_after | join(' ') }}

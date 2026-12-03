@@ -1,0 +1,111 @@
+---
+# Slurm's accounting: MariaDB on this machine (bound to it), the database and its user, slurmdbd.conf, then the
+# package (whose postinst starts slurmdbd: the file and the database are there first). Steps by hand: README.md
+- name: The variables
+  ansible.builtin.include_tasks: assert.yml
+
+- name: MariaDB (server and client)
+  become: true
+  ansible.builtin.apt:
+    name: [mariadb-server, mariadb-client]
+    state: present
+  register: slurmdbd_mariadb_package
+
+# After the package, which makes the folder. Ubuntu's MariaDB listens on 127.0.0.1 already at its first start
+- name: MariaDB's drop-in for slurmdbd
+  become: true
+  ansible.builtin.template:
+    src: 60-slurmdbd.cnf.j2
+    dest: /etc/mysql/mariadb.conf.d/60-slurmdbd.cnf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart mariadb
+  when: not (ansible_check_mode and slurmdbd_mariadb_package is changed)
+
+- name: MariaDB, running and at every boot
+  become: true
+  ansible.builtin.systemd_service:
+    name: mariadb
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and slurmdbd_mariadb_package is changed)
+
+# The drop-in in force before the database is made (a new machine: the package started MariaDB without it)
+- name: MariaDB restarted now if its drop-in changed
+  ansible.builtin.meta: flush_handlers
+
+# The database and the user, by SQL over MariaDB's socket as root (root logs in by the socket, no password). Their
+# state is read by logging in as the user with the password into the database: that works only when the user
+# exists, has that password and may use the database. Only when it fails is the SQL run
+- name: The database user's login, tried
+  become: true
+  ansible.builtin.command:
+    cmd: mariadb --user={{ slurmdbd_db_user }} --batch --skip-column-names --execute="SELECT 1" {{ slurmdbd_db_name }}
+  environment:
+    MYSQL_PWD: "{{ slurmdbd_db_password }}"
+  register: slurmdbd_db_login
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+  when: not (ansible_check_mode and slurmdbd_mariadb_package is changed)
+
+- name: The database and its user, made or put right
+  become: true
+  ansible.builtin.command:
+    cmd: mariadb --batch
+    stdin: |
+      CREATE DATABASE IF NOT EXISTS `{{ slurmdbd_db_name }}`;
+      CREATE USER IF NOT EXISTS '{{ slurmdbd_db_user }}'@'localhost';
+      ALTER USER '{{ slurmdbd_db_user }}'@'localhost' IDENTIFIED BY '{{ slurmdbd_db_password }}';
+      GRANT ALL ON `{{ slurmdbd_db_name }}`.* TO '{{ slurmdbd_db_user }}'@'localhost';
+  changed_when: true
+  no_log: true
+  when: slurmdbd_db_login.rc | default(1) != 0
+
+- name: The slurmdbd file (the database password in it)
+  become: true
+  ansible.builtin.template:
+    src: slurmdbd.conf.j2
+    dest: /etc/slurm/slurmdbd.conf
+    owner: slurm
+    group: slurm
+    mode: "0600"
+  no_log: true
+  notify: Restart slurmdbd
+
+- name: The unit's drop-in folder
+  become: true
+  ansible.builtin.file:
+    path: /etc/systemd/system/slurmdbd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: The unit's drop-in (started only once it listens)
+  become: true
+  ansible.builtin.template:
+    src: slurmdbd-ready.conf.j2
+    dest: /etc/systemd/system/slurmdbd.service.d/ready.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: slurmdbd_dropin
+
+- name: The slurmdbd package (and its MySQL plugin)
+  become: true
+  ansible.builtin.apt:
+    name: slurmdbd
+    state: present
+  register: slurmdbd_package
+
+- name: The slurmdbd daemon, running and at every boot
+  become: true
+  ansible.builtin.systemd_service:
+    name: slurmdbd
+    enabled: true
+    state: started
+    daemon_reload: "{{ slurmdbd_dropin is changed }}"
+  when: not (ansible_check_mode and slurmdbd_package is changed)

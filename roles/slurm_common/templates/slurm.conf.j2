@@ -1,0 +1,50 @@
+# {{ ansible_managed | default('Managed by Ansible') }} (role slurm_common). The same bytes on every machine of the
+# cluster. Each value: the collection's docs/config.md; Slurm's defaults stand for every key not here
+# (scontrol show config). A change here: restart slurmctld, then slurmd on every node
+
+# The cluster, the controller, who runs it
+ClusterName={{ slurm_common_cluster }}
+SlurmctldHost={{ slurm_common_controller.name }}({{ slurm_common_controller.address }})
+SlurmUser=slurm
+AuthType=auth/munge
+StateSaveLocation={{ slurm_common_state_dir }}
+ReturnToService=1
+MailProg=/usr/bin/true
+
+# Scheduling: cores and memory as the resources, backfill, the multifactor priority
+SchedulerType=sched/backfill
+SelectType=select/cons_tres
+SelectTypeParameters=CR_Core_Memory
+PriorityType=priority/multifactor
+
+# A job's processes, held by cgroup v2 (cgroup.conf)
+ProctrackType=proctrack/cgroup
+TaskPlugin=task/cgroup,task/affinity
+JobAcctGatherType=jobacct_gather/cgroup
+
+# Accounting through slurmdbd
+AccountingStorageType=accounting_storage/slurmdbd
+AccountingStorageHost={{ slurm_common_accounting_host }}
+AccountingStorageEnforce=associations,limits,qos
+{% set gres_names = slurm_common_nodes | map(attribute='gres', default=[]) | flatten | map(attribute='name') | unique | list %}
+{% if gres_names %}
+
+# Generic resources (gres.conf)
+GresTypes={{ gres_names | join(',') }}
+{% endif %}
+
+# The nodes, by their mesh addresses
+{% for node in slurm_common_nodes %}
+{%   set gres = [] %}
+{%   for g in node.gres | default([]) | groupby('name') %}
+{%     for t in g[1] | groupby('type') %}
+{%       set _ = gres.append(g[0] ~ ':' ~ t[0] ~ ':' ~ (t[1] | length)) %}
+{%     endfor %}
+{%   endfor %}
+NodeName={{ node.name }} NodeAddr={{ node.address }} {{ node.line }}{{ (' Gres=' ~ gres | join(',')) if gres else '' }}
+{% endfor %}
+
+# The partitions
+{% for p in slurm_common_partitions %}
+PartitionName={{ p.name }} Nodes={{ p.nodes | join(',') }}{{ ' Default=YES' if p.default | default(false) else '' }} MaxTime={{ p.max_time }}{{ (' PriorityTier=' ~ p.priority_tier) if p.priority_tier is defined else '' }}
+{% endfor %}

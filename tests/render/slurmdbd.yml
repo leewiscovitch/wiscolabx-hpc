@@ -1,0 +1,97 @@
+---
+# Role slurmdbd: slurmdbd.conf and MariaDB's drop-in rendered with made-up values; and the role's own task for
+# slurmdbd.conf read from its tasks file: the file holds the database password, so it is the Slurm user's, 0600, and
+# never logged (slurmdbd refuses to start on a file others can read).
+- name: slurmdbd | the made-up values
+  ansible.builtin.set_fact:
+    slurmdbd_test_vars: &slurmdbd_test_each
+      slurmdbd_host: ctl
+      slurmdbd_storage_host: localhost
+      slurmdbd_db_name: slurm_acct_db
+      slurmdbd_db_user: slurm
+      slurmdbd_db_password: test-password-not-real
+      slurmdbd_mariadb_bind: 127.0.0.1
+      slurmdbd_mariadb_buffer_pool: 512M
+      slurmdbd_mariadb_lock_wait_timeout: 900
+
+- name: slurmdbd | slurmdbd.conf and the drop-in, rendered
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/slurmdbd/templates/{{ slurmdbd_test_file }}.j2"
+    dest: "{{ hpc_test_dir.path }}/{{ slurmdbd_test_file }}"
+    mode: "0600"
+  loop: [slurmdbd.conf, 60-slurmdbd.cnf, slurmdbd-ready.conf]
+  loop_control:
+    loop_var: slurmdbd_test_file
+  vars: *slurmdbd_test_each
+
+- name: slurmdbd | the files, read back
+  ansible.builtin.slurp:
+    src: "{{ hpc_test_dir.path }}/{{ slurmdbd_test_file }}"
+  loop: [slurmdbd.conf, 60-slurmdbd.cnf, slurmdbd-ready.conf]
+  loop_control:
+    loop_var: slurmdbd_test_file
+  register: slurmdbd_test_text
+
+- name: slurmdbd | slurmdbd.conf names the MySQL plugin, the database and its user, each key once
+  vars:
+    text: "{{ slurmdbd_test_text.results[0].content | b64decode }}"
+    settings: "{{ text | regex_findall('(?m)^([A-Za-z]+)=') }}"
+  ansible.builtin.assert:
+    that:
+      - settings | unique | length == settings | length
+      - text is search('(?m)^DbdHost=ctl$')
+      - text is search('(?m)^SlurmUser=slurm$')
+      - text is search('(?m)^PidFile=/run/slurmdbd/slurmdbd\\.pid$')
+      - text is search('(?m)^StorageType=accounting_storage/mysql$')
+      - text is search('(?m)^StorageHost=localhost$')
+      - text is search('(?m)^StorageUser=slurm$')
+      - text is search('(?m)^StorageLoc=slurm_acct_db$')
+      - text is search('(?m)^StoragePass=test-password-not-real$')
+    fail_msg: "{{ text | replace('test-password-not-real', '<password>') }}"
+    quiet: true
+
+- name: slurmdbd | MariaDB's drop-in binds to the address given and sets the two InnoDB values
+  vars:
+    text: "{{ slurmdbd_test_text.results[1].content | b64decode }}"
+  ansible.builtin.assert:
+    that:
+      - text is search('(?m)^\\[mysqld\\]$')
+      - text is search('(?m)^bind-address = 127\\.0\\.0\\.1$')
+      - text is search('(?m)^innodb_buffer_pool_size = 512M$')
+      - text is search('(?m)^innodb_lock_wait_timeout = 900$')
+    fail_msg: "{{ text }}"
+    quiet: true
+
+- name: slurmdbd | the unit's drop-in waits until slurmdbd listens, and never fails the unit for it
+  vars:
+    text: "{{ slurmdbd_test_text.results[2].content | b64decode }}"
+  ansible.builtin.assert:
+    that:
+      - text is search('(?m)^\\[Service\\]$')
+      - text | regex_findall('(?m)^ExecStartPost=') | length == 1
+      - text is search('(?m)^ExecStartPost=-/usr/bin/timeout 30 /bin/sh -c \'until ss -Hltn sport = :6819 \\| grep -q \\.; do sleep 0\\.5; done\'$')
+      - text is not search('\\$')
+    fail_msg: "{{ text }}"
+    quiet: true
+
+- name: slurmdbd | the role's tasks, read
+  ansible.builtin.set_fact:
+    slurmdbd_test_conf_task: >-
+      {%- set out = [] -%}
+      {%- for t in lookup('ansible.builtin.file', playbook_dir ~ '/../roles/slurmdbd/tasks/main.yml') | from_yaml -%}
+      {%-   set m = t.get('ansible.builtin.template', {}) -%}
+      {%-   if m.dest | default('') is search('slurmdbd\\.conf$') -%}
+      {%-     set _ = out.append({'mode': m.mode, 'owner': m.owner, 'no_log': t.no_log | default(false)}) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: slurmdbd | slurmdbd.conf is written the Slurm user's, 0600, never logged
+  ansible.builtin.assert:
+    that:
+      - slurmdbd_test_conf_task | length == 1
+      - slurmdbd_test_conf_task[0].mode == '0600'
+      - slurmdbd_test_conf_task[0].owner == 'slurm'
+      - slurmdbd_test_conf_task[0].no_log
+    fail_msg: "{{ slurmdbd_test_conf_task | string }}"
+    quiet: true

@@ -1,0 +1,60 @@
+---
+# What every Slurm machine shares: the slurm user with fixed ids (before any package), /etc/slurm with slurm.conf,
+# cgroup.conf and gres.conf (0644: they hold no secret; the same bytes everywhere). The daemons' roles depend on this
+# one. Steps by hand: README.md
+- name: The variables
+  ansible.builtin.include_tasks: assert.yml
+
+- name: The slurm group, its id fixed
+  become: true
+  ansible.builtin.group:
+    name: slurm
+    gid: "{{ slurm_common_gid }}"
+    system: true
+
+- name: The slurm user, its id fixed (before the package, which keeps a slurm user it finds)
+  become: true
+  ansible.builtin.user:
+    name: slurm
+    uid: "{{ slurm_common_uid }}"
+    group: slurm
+    system: true
+    home: /nonexistent
+    create_home: false
+    shell: /usr/sbin/nologin
+    comment: Slurm
+
+- name: Slurm's folder
+  become: true
+  ansible.builtin.file:
+    path: /etc/slurm
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: The cluster's files
+  become: true
+  ansible.builtin.template:
+    src: "{{ slurm_common_file }}.j2"
+    dest: "/etc/slurm/{{ slurm_common_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [slurm.conf, cgroup.conf, gres.conf]
+  loop_control:
+    loop_var: slurm_common_file
+  notify: Restart the Slurm daemons that run
+
+# Every machine must hold the same files (slurmctld warns of a node whose slurm.conf differs, and acts on its own
+# copy). The rendered text's checksum (the same in a dry run, where no file is written), kept as a fact; a play
+# after the roles compares it across the machines
+- name: The files' checksum, for the comparison across machines
+  ansible.builtin.set_fact:
+    slurm_common_checksum: >-
+      {{ (lookup('ansible.builtin.template', 'slurm.conf.j2') ~ lookup('ansible.builtin.template', 'cgroup.conf.j2')
+          ~ lookup('ansible.builtin.template', 'gres.conf.j2')) | hash('sha1') }}
+
+- name: The files' checksum
+  ansible.builtin.debug:
+    msg: "slurm.conf, cgroup.conf, gres.conf: {{ slurm_common_checksum }}"

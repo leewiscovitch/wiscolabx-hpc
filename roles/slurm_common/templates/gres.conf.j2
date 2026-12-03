@@ -1,0 +1,7 @@
+# {{ ansible_managed | default('Managed by Ansible') }} (role slurm_common). Each node's generic resources, by its
+# device file; read by slurmd (its own lines) and slurmctld. The collection's docs/config.md "gres.conf"
+{% for node in slurm_common_nodes %}
+{%   for g in node.gres | default([]) %}
+NodeName={{ node.name }} Name={{ g.name }} Type={{ g.type }} File={{ g.file }}
+{%   endfor %}
+{% endfor %}

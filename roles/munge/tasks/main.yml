@@ -1,0 +1,75 @@
+---
+# MUNGE, Slurm's authentication: the user with fixed ids, the cluster's key, then the package (whose postinst keeps a
+# key it finds and makes one only when there is none), munged running. Steps by hand: README.md
+- name: The variables
+  ansible.builtin.include_tasks: assert.yml
+
+- name: The munge group, its id fixed
+  become: true
+  ansible.builtin.group:
+    name: munge
+    gid: "{{ munge_gid }}"
+    system: true
+
+- name: The munge user, its id fixed (the package's own would differ between machines)
+  become: true
+  ansible.builtin.user:
+    name: munge
+    uid: "{{ munge_uid }}"
+    group: munge
+    system: true
+    home: /nonexistent
+    create_home: false
+    shell: /usr/sbin/nologin
+    comment: MUNGE
+
+- name: The key's folder (the package makes it the same way)
+  become: true
+  ansible.builtin.file:
+    path: /etc/munge
+    state: directory
+    owner: munge
+    group: munge
+    mode: "0700"
+
+# The key is binary; Ansible carries text. So the base64 goes on stdin, is decoded on the machine into a temporary
+# file beside the key, and replaces the key only when the bytes differ (stdout "written"). In a dry run it only
+# compares (stdout "differs"). Never logged
+- name: The cluster's key, decoded into /etc/munge/munge.key (0400, munge's)
+  become: true
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      [ -d /etc/munge ] || { echo differs; exit 0; }   # only in a dry run: the task above made it otherwise
+      new=$(mktemp /etc/munge/.munge.key.XXXXXX)
+      trap 'rm -f "$new"' EXIT
+      base64 -d > "$new"
+      if cmp -s "$new" /etc/munge/munge.key; then echo same; exit 0; fi
+      if [ "{{ ansible_check_mode }}" = "True" ]; then echo differs; exit 0; fi
+      chown munge:munge "$new"
+      chmod 0400 "$new"
+      mv "$new" /etc/munge/munge.key
+      echo written
+    stdin: "{{ munge_key }}"
+    executable: /bin/bash
+  check_mode: false
+  register: munge_key_write
+  changed_when: munge_key_write.stdout in ['written', 'differs']
+  no_log: true
+  notify: Restart munge
+
+- name: MUNGE (munged, munge, unmunge)
+  become: true
+  ansible.builtin.apt:
+    name: munge
+    state: present
+  register: munge_package
+
+# In a dry run before the package is installed the unit does not exist yet: nothing to say about it
+- name: Munged, running and at every boot
+  become: true
+  ansible.builtin.systemd_service:
+    name: munge
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and munge_package is changed)

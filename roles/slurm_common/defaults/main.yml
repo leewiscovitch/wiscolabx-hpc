@@ -1,0 +1,25 @@
+---
+# Required: the cluster's name (ClusterName): lower case, digits and _; the accounting database knows the cluster by it
+slurm_common_cluster: ""
+# Required: the controller, {name: <its short host name>, address: <its mesh address>} (SlurmctldHost=name(address))
+slurm_common_controller: {}
+# Where the commands and slurmctld reach slurmdbd (AccountingStorageHost): the controller's mesh address by default,
+# where this collection runs slurmdbd. An address every machine of the cluster reaches, never localhost: sacctmgr
+# on the login node reads the same line
+slurm_common_accounting_host: "{{ slurm_common_controller.address | default('') }}"
+# slurmctld's state (StateSaveLocation): on the controller's own disk. The package makes this folder
+slurm_common_state_dir: /var/lib/slurm/slurmctld
+# Required: the compute nodes, each:
+#   name: its short host name (NodeName)
+#   address: its mesh address (NodeAddr): Slurm reaches it there, never by its name
+#   line: the hardware part of its NodeName line (CPUs=... RealMemory=...), as decided for that machine
+#   gres: optional, its generic resources: [{name: gpu, type: <a word>, file: <device>}]; each one is a gres.conf
+#         line and counts in the node's Gres=
+slurm_common_nodes: []
+# Required: the partitions, each {name, nodes: [node names], max_time: <D-HH:MM:SS>, default: true on exactly one,
+# priority_tier: optional}
+slurm_common_partitions: []
+# The slurm user's and group's ids: 64030, what Debian's and Ubuntu's package uses (its sysusers.d line, "u! slurm
+# 64030"). Made before any package, the same on every machine
+slurm_common_uid: 64030
+slurm_common_gid: 64030

@@ -1,0 +1,4 @@
+---
+# Units slurmctld starts after, and wants (a drop-in): the mesh's (wg-quick@<interface>.service), so slurmctld
+# starts with its mesh address there. Empty: the package's unit as it is (after the network and munge)
+slurmctld_after: []

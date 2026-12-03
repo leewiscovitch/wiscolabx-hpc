@@ -3,6 +3,22 @@
 Newest first. The version is `galaxy.yml`'s; each lab installs the collection at a commit, so a change that
 alters a role's variables or behaviour also says so here.
 
+## 0.5.0 (2026-12-03)
+
+- Role `munge`: the `munge` user with fixed ids (`munge_uid`, `munge_gid`, 450), the cluster's key decoded into
+  `/etc/munge/munge.key` before the package (which would make its own), `munged` running. Required: `munge_key`
+- Role `slurm_common`: the `slurm` user (64030, the package's own id) before any package; `slurm.conf`, `cgroup.conf`,
+  `gres.conf` (each value in `docs/config.md`); the fact `slurm_common_checksum` for a comparison across machines; a
+  changed file restarts the Slurm daemons that run. Required: `slurm_common_cluster`, `slurm_common_controller`,
+  `slurm_common_nodes`, `slurm_common_partitions`
+- Role `slurmdbd` (depends on `slurm_common`): MariaDB on `127.0.0.1` with its InnoDB values, the database and its
+  user by SQL, `slurmdbd.conf` (0600), a drop-in so slurmdbd counts as started only once it listens. Required:
+  `slurmdbd_db_password`
+- Role `slurmctld` (depends on `slurm_common`): the units it starts after (`slurmctld_after`), the package, the
+  state folder
+- Render cases `tests/render/slurm_common.yml` (five bad clusters refused), `slurmdbd.yml` (also: `slurmdbd.conf`
+  written 0600, `slurm`'s, never logged)
+
 ## 0.4.0 (2026-12-03)
 
 - Role `hpc_storage`: an NFSv4 server on one data disk (a file system made only on an empty disk, `blkid -p`

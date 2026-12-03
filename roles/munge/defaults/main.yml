@@ -1,0 +1,9 @@
+---
+# Required, a secret: the cluster's one MUNGE key, base64 (head -c 1024 /dev/urandom | base64 -w0). The same on
+# every machine of the cluster: a credential made on one is checked on another with it. Written decoded, as the
+# bytes mungekey would make (/etc/munge/munge.key)
+munge_key: ""
+# The munge user's and group's ids, made before the package (which would take the next free system id, different on
+# each machine). The same on every machine: the key file and munged's folders belong to it
+munge_uid: 450
+munge_gid: 450

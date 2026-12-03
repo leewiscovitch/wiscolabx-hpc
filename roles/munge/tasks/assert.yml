@@ -1,0 +1,14 @@
+---
+# The role's variables, checked before anything is installed or written
+- name: The variables
+  ansible.builtin.assert:
+    that:
+      - munge_key is match('^[A-Za-z0-9+/]+={0,2}$')
+      - munge_key | length >= 44
+      - munge_uid | int > 0 and munge_uid | int < 1000
+      - munge_gid | int > 0 and munge_gid | int < 1000
+    fail_msg: >-
+      munge_key is required: base64 on one line, at least 32 bytes decoded (munged's minimum; 1024 is mungekey's
+      size); munge_uid and munge_gid system ids (below 1000)
+    quiet: true
+  no_log: true

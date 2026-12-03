@@ -1,0 +1,30 @@
+---
+# One bad cluster (slurm_common_test_bad: {what, nodes, partitions}) given to role slurm_common's checks, which must
+# refuse it. Included by ../slurm_common.yml once per bad cluster; in a folder of its own so render.yml does not take
+# it for a case.
+- name: slurm_common | refused? {{ slurm_common_test_bad.what }}
+  block:
+    - name: slurm_common | the checks, given {{ slurm_common_test_bad.what }}
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../roles/slurm_common/tasks/assert.yml"
+      vars:
+        slurm_common_cluster: "{{ slurm_common_test_vars.slurm_common_cluster }}"
+        slurm_common_controller: "{{ slurm_common_test_vars.slurm_common_controller }}"
+        slurm_common_accounting_host: "{{ slurm_common_test_vars.slurm_common_accounting_host }}"
+        slurm_common_state_dir: "{{ slurm_common_test_vars.slurm_common_state_dir }}"
+        slurm_common_nodes: "{{ slurm_common_test_bad.nodes }}"
+        slurm_common_partitions: "{{ slurm_common_test_bad.partitions }}"
+
+    - name: slurm_common | the checks let it through
+      ansible.builtin.set_fact:
+        slurm_common_test_let_through: true
+
+    - name: slurm_common | so the test fails
+      ansible.builtin.fail:
+        msg: "role slurm_common's checks let a cluster with {{ slurm_common_test_bad.what }} through"
+  rescue:
+    - name: slurm_common | it was the checks that refused, not the test
+      ansible.builtin.assert:
+        that:
+          - not (slurm_common_test_let_through | default(false))
+        fail_msg: "{{ ansible_failed_result.msg | default('') }}"
+        quiet: true

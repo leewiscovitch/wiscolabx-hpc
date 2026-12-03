@@ -1,0 +1,6 @@
+# {{ ansible_managed | default('Managed by Ansible') }} (role slurmdbd). MariaDB for slurmdbd alone: on this machine
+# only, InnoDB as Slurm's accounting guide asks. The collection's docs/config.md "MariaDB". A change: restart mariadb
+[mysqld]
+bind-address = {{ slurmdbd_mariadb_bind }}
+innodb_buffer_pool_size = {{ slurmdbd_mariadb_buffer_pool }}
+innodb_lock_wait_timeout = {{ slurmdbd_mariadb_lock_wait_timeout }}

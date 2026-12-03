@@ -1,0 +1,14 @@
+---
+# The role's variables, checked before anything is installed or written
+- name: The variables
+  ansible.builtin.assert:
+    that:
+      - slurmdbd_db_password is match('^[A-Za-z0-9._-]{16,}$')
+      - slurmdbd_db_name is match('^[A-Za-z0-9_]+$')
+      - slurmdbd_db_user is match('^[A-Za-z0-9_]+$')
+      - slurmdbd_host is match('^[a-zA-Z0-9-]+$')
+    fail_msg: >-
+      slurmdbd_db_password is required: 16 or more of letters, digits, . _ - (it goes into SQL as is); the database's
+      and user's names letters, digits and _; slurmdbd_host a short host name
+    quiet: true
+  no_log: true

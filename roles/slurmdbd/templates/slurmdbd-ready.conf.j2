@@ -1,0 +1,7 @@
+# {{ ansible_managed | default('Managed by Ansible') }} (role slurmdbd). slurmdbd is Type=simple: systemd calls it
+# started the moment it runs, before it listens, and a slurmctld ordered after it comes too early (its registration
+# refused, tried again only about five minutes later). systemd calls a Type=simple unit started only once ExecStartPost
+# is done: this waits until slurmdbd listens on its port (6819, Slurm's default DbdPort), 30 s at most. The "-":
+# a timeout never fails slurmdbd itself
+[Service]
+ExecStartPost=-/usr/bin/timeout 30 /bin/sh -c 'until ss -Hltn sport = :6819 | grep -q .; do sleep 0.5; done'

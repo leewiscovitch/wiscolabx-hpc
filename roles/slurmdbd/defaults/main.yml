@@ -1,0 +1,16 @@
+---
+# Required, a secret: the database user's password (StoragePass). Letters, digits, . _ - only: it goes into SQL as is
+slurmdbd_db_password: ""
+# slurmdbd's machine by its short host name (DbdHost): slurmdbd checks it against its own and starts only there
+slurmdbd_host: "{{ ansible_facts['hostname'] | default(inventory_hostname_short) }}"
+# Where the database is (StorageHost): this role puts MariaDB on the same machine
+slurmdbd_storage_host: localhost
+# The database and its user (StorageLoc, StorageUser), made by the role
+slurmdbd_db_name: slurm_acct_db
+slurmdbd_db_user: slurm
+# MariaDB: listens on this address only (the database is slurmdbd's alone, on the same machine)
+slurmdbd_mariadb_bind: 127.0.0.1
+# InnoDB's cache and lock wait, as Slurm's accounting guide asks (it says 4096M on a real controller; a quarter of
+# the machine's memory here, on a small one) and as slurmdbd checks at its start
+slurmdbd_mariadb_buffer_pool: 512M
+slurmdbd_mariadb_lock_wait_timeout: 900

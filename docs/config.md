@@ -4,7 +4,8 @@ Each value the roles put into a Slurm file (`slurm.conf`, `cgroup.conf`, `slurmd
 the files around it (munge, the mesh, the NFS exports), one entry each. A value that is not here is not set: Slurm's
 default stands, and `scontrol show config` shows it. A value nobody can explain is not set.
 
-Grown with the roles: the mesh (`wg_mesh`) and storage (`hpc_storage`, `hpc_mounts`) so far.
+Grown with the roles: the mesh (`wg_mesh`), storage (`hpc_storage`, `hpc_mounts`), MUNGE (`munge`), and the
+controller's side of Slurm (`slurm_common`, `slurmdbd`, `slurmctld`) so far.
 
 ## How an entry reads
 
@@ -23,6 +24,10 @@ Grown with the roles: the mesh (`wg_mesh`) and storage (`hpc_storage`, `hpc_moun
 | `/etc/wireguard/<interface>.conf` | `wg_mesh` | every member of the mesh |
 | `/etc/exports.d/hpc-storage.exports`, `/etc/nfs.conf.d/hpc-storage.conf`, the data disk's `/etc/fstab` line | `hpc_storage` | the file server |
 | the shares' `/etc/fstab` lines | `hpc_mounts` | the login node and the compute nodes |
+| `/etc/munge/munge.key` | `munge` | every machine that runs a Slurm daemon or command |
+| `/etc/slurm/slurm.conf`, `cgroup.conf`, `gres.conf` | `slurm_common` | the same, the same bytes on all |
+| `/etc/slurm/slurmdbd.conf`, `/etc/mysql/mariadb.conf.d/60-slurmdbd.cnf`, `slurmdbd.service.d/ready.conf` | `slurmdbd` | the controller |
+| `slurmctld.service.d/after.conf` | `slurmctld` | the controller |
 
 ## The mesh (`/etc/wireguard/<interface>.conf`, role `wg_mesh`)
 
@@ -175,3 +180,324 @@ server and `findmnt -t nfs4` on a client show what is in force.
   error after `retrans` tries, and a program writing a file then has a hole in it. A shell that looks into
   `/hpc/home` while the server is off waits; `tech`'s home is not there, so `tech` is never caught
 - The server by its mesh address: a name would ask DNS at each mount, and a mount must not depend on DNS
+
+## MUNGE (`/etc/munge/munge.key`, role `munge`)
+
+Slurm's daemons and commands prove who is asking with a MUNGE credential: `munged` on the sending machine seals the
+uid, gid and time with the key, `munged` on the receiving machine opens it with the same key. `munge -n | unmunge`
+tests one machine; `munge -n | ssh <other> unmunge` tests two.
+
+### The key (`munge_key`), and the ids `munge` 450 (`munge_uid`, `munge_gid`)
+
+- **Does:** the one secret every machine of the cluster shares. Written decoded (the bytes `mungekey` makes),
+  `munge:munge 0400` in `/etc/munge` (0700)
+- **Why this value:** 1024 random bytes, made once off the machines and kept with the lab's secrets, so a rebuilt
+  machine gets the same key (the package would make a new one of its own: its postinst runs `mungekey -c` when there
+  is no key, which is why the role writes the key **before** the package). The ids are fixed, made before the
+  package, because the package takes the next free system id, which differs between machines
+- **When it is wrong:** a machine with another key: `unmunge` there says `Invalid credential`, slurmctld logs
+  `Invalid authentication credential` and the node stays `DOWN`. Clocks more than five minutes apart: `Expired
+  credential` (time sync is on the machines' own network, layer 1). A key others can read: `munged` refuses to start
+- **Where it shows:** `sudo md5sum /etc/munge/munge.key` on each machine (the same sum); `unmunge`'s `STATUS:`.
+  `ENCODE_HOST` in `unmunge`'s output is the address the credential was sealed with as the receiving machine resolves
+  it: on Ubuntu each machine names itself `127.0.1.1` in `/etc/hosts`, so the reader names itself there. Cosmetic
+
+## Slurm (`/etc/slurm/slurm.conf`, role `slurm_common`)
+
+The same bytes on every machine (the role checks it: each machine's checksum of the three files, compared by the
+lab's playbook). `scontrol show config` shows what slurmctld has in force, every default included; `slurmctld`
+reads the file at its start (a change: restart it, then `slurmd` on every node; the role's handler restarts the
+daemons that run).
+
+### `ClusterName=<name>` (`slurm_common_cluster`)
+
+- **Does:** names the cluster; the accounting database keeps everything under this name
+- **Why this value:** lower case (the database's tables are named after it). Set once: slurmctld keeps it in
+  `StateSaveLocation/clustername` and refuses to start under another name
+- **When it is wrong:** renamed later: `slurmctld` stops with `CLUSTER NAME MISMATCH` (remove the file by hand only
+  if the old state is meant to go)
+- **Where it shows:** `sacctmgr show cluster`; the first line of slurmctld's log, `started on cluster <name>`
+
+### `SlurmctldHost=<name>(<mesh address>)` (`slurm_common_controller`)
+
+- **Does:** where every daemon and command finds the controller: the name must be the controller's short host name
+  (slurmctld starts only where it matches), the address in brackets is where the others connect
+- **Why this value:** the mesh address, so the traffic stays on the mesh and no name has to resolve. One controller
+  (no backup): the controller is a VM that moves to another host when its own fails
+- **When it is wrong:** a name that is not the machine's: slurmctld exits, `This host (<x>) not a valid controller`.
+  An address the others cannot reach: commands say `Unable to contact slurm controller (connect failure)`
+- **Where it shows:** `scontrol ping`
+
+### `SlurmUser=slurm`, the ids 64030 (`slurm_common_uid`, `slurm_common_gid`)
+
+- **Does:** the user slurmctld and slurmdbd run as and own their files with (the default is `root`)
+- **Why this value:** the package's units run them as `slurm` (`User=slurm`), and the daemon refuses a `SlurmUser`
+  that differs from the user it runs as. 64030 is the id the package itself uses (its `sysusers.d` line `u! slurm
+  64030`); the role makes the user first, the same on every machine
+- **When it is wrong:** `root` here with the package's unit: the unit's user and `SlurmUser` disagree, which
+  `slurmctld(8)` forbids (both must be the SlurmUser). Different ids on different machines: files on shared storage
+  and in the state folder show the wrong owner
+- **Where it shows:** `scontrol show config | grep SlurmUser`; `id slurm`
+
+### `AuthType=auth/munge`
+
+- **Does:** every message between Slurm's parts carries a MUNGE credential
+- **Why this value:** the default, written so the dependency on `munged` is in plain sight. The other choice,
+  `auth/slurm` (Slurm's own keys, since 23.11), is for a later step
+- **When it is wrong:** `munged` down on a machine: its commands say `Authentication failure` / `Zero Bytes were
+  transmitted or received`
+- **Where it shows:** `scontrol show config | grep AuthType`
+
+### `StateSaveLocation=/var/lib/slurm/slurmctld` (`slurm_common_state_dir`)
+
+- **Does:** where slurmctld keeps the jobs, nodes and reservations it knows, across its restarts
+- **Why this value:** the package's folder, on the controller's own disk (`slurm:slurm 0700`). Not on the shared
+  storage: the controller must start with the file server off
+- **When it is wrong:** not writable by `SlurmUser`: slurmctld exits at start. Lost: running jobs are forgotten
+- **Where it shows:** `scontrol show config | grep StateSave`; `sudo ls /var/lib/slurm/slurmctld`
+
+### `ReturnToService=1`
+
+- **Does:** a node that was `DOWN` only because it stopped answering comes back to service by itself when its
+  `slurmd` registers again with a valid configuration
+- **Why this value:** the compute nodes are laptops that are off at times; with `0` (the default) each would need
+  `scontrol update nodename=<x> state=resume` after every boot. `2` would also bring back a node set down by hand or
+  for a fault, which should wait for a human
+- **When it is wrong:** `0`: nodes stay `down` with `Reason=Not responding` after they boot
+- **Where it shows:** `scontrol show config | grep ReturnToService`; `sinfo -R` lists the reasons of nodes not in
+  service
+
+### `MailProg=/usr/bin/true`
+
+- **Does:** the program slurmctld runs to mail a user about a job (`sbatch --mail-type`)
+- **Why this value:** the machines have no mail program; the default `/bin/mail` does not exist, and slurmctld says
+  `error: Configured MailProg is invalid` at every start. `true` does nothing and succeeds: a job asking for mail
+  runs and nobody is mailed
+- **When it is wrong:** left at the default: the error above at each start, harmless otherwise
+- **Where it shows:** `scontrol show config | grep MailProg`
+
+### `SchedulerType=sched/backfill`
+
+- **Does:** besides starting jobs in priority order, starts a lower job early when it will end before the higher
+  ones waiting could start anyway (it uses each job's time limit)
+- **Why this value:** the default, and what nearly every cluster runs; it rewards honest `--time` limits, which is a
+  thing to learn early
+- **When it is wrong:** `sched/builtin`: strict order, small jobs wait behind a big one
+- **Where it shows:** `scontrol show config | grep SchedulerType`; `sdiag` (the backfill's cycles)
+
+### `SelectType=select/cons_tres`, `SelectTypeParameters=CR_Core_Memory`
+
+- **Does:** hands out single cores and memory (and GPUs) of a node, so several jobs share a node; the default would
+  give whole nodes
+- **Why this value:** the nodes are few and small, whole-node jobs would leave them mostly idle; cores and memory
+  together, so a job that asks for little CPU but much memory cannot crowd a node
+- **When it is wrong:** without `_Memory`: memory is not counted, jobs on one node can ask for more than it has. With
+  it, a node line without `RealMemory=` has 1 MB to give and every job is refused (`Requested node configuration is
+  not available`)
+- **Where it shows:** `scontrol show config | grep Select`; `scontrol show node` (`CfgTRES`, `AllocTRES`)
+
+### `PriorityType=priority/multifactor`
+
+- **Does:** a job's priority from weighted factors (age, fair share, size, partition, QOS) instead of its arrival
+- **Why this value:** fair share between the accounts is part of what is learned here. Until weights are set
+  (`PriorityWeight*`, all 0 now: a later step) every job has the same priority and the order is the arrival's
+- **When it is wrong:** `priority/basic`: arrival order only, `sshare` shows nothing
+- **Where it shows:** `scontrol show config | grep Priority`; `sprio`, `sshare`
+
+### `ProctrackType=proctrack/cgroup`
+
+- **Does:** keeps track of a job's processes by its cgroup, so none escapes (a daemon a job starts is still the
+  job's, and is killed with it)
+- **Why this value:** the only way that cannot be dodged, and needed by the cgroup limits below. The package carries
+  the cgroup plugins in `slurm-wlm-basic-plugins`
+- **When it is wrong:** `proctrack/linuxproc`: a process that re-parents itself is lost and outlives the job
+- **Where it shows:** `scontrol show config | grep Proctrack`; `systemd-cgls` on a node shows `slurmstepd` scopes
+
+### `TaskPlugin=task/cgroup,task/affinity`
+
+- **Does:** `task/cgroup` holds each job to its cores, memory and devices (`cgroup.conf`); `task/affinity` pins each
+  task to its cores
+- **Why this value:** both, as Slurm's docs advise: the cgroup is the fence, affinity is the placement within it
+- **When it is wrong:** without `task/cgroup`: `cgroup.conf`'s limits do nothing, a job uses every core
+- **Where it shows:** `scontrol show config | grep TaskPlugin`; in a job, `grep Cpus_allowed_list /proc/self/status`
+
+### `JobAcctGatherType=jobacct_gather/cgroup`
+
+- **Does:** reads each job's CPU and memory use from its cgroup, for `sstat` while it runs and `sacct` after
+- **Why this value:** the same source as the limits; `jobacct_gather/linux` reads `/proc` instead
+- **When it is wrong:** `jobacct_gather/none`: `sacct` has no `MaxRSS`, `TotalCPU`
+- **Where it shows:** `scontrol show config | grep JobAcctGather`; `sacct -j <job> -o JobID,MaxRSS,TotalCPU`
+
+### `AccountingStorageType=accounting_storage/slurmdbd`, `AccountingStorageHost=<controller's mesh address>` (`slurm_common_accounting_host`)
+
+- **Does:** slurmctld sends every job's record to slurmdbd, which keeps them in the database; the commands
+  (`sacct`, `sacctmgr`, `sreport`) ask slurmdbd at this address too, from whatever machine they run on
+- **Why this value:** slurmdbd beside slurmctld on the controller, reached by the mesh address (never `localhost`:
+  the login node reads the same line; the role refuses it)
+- **When it is wrong:** slurmdbd down: slurmctld keeps working and queues the records (`sdiag`: `DBD Agent queue
+  size`), sends them when it is back; commands say `Unable to connect to database`
+- **Where it shows:** `sacctmgr show cluster` (`ControlHost` and `ControlPort` filled once slurmctld is registered;
+  empty and `0`: see the unit's `ready.conf` below)
+
+### `AccountingStorageEnforce=associations,limits,qos`
+
+- **Does:** a job runs only for a user who has an association (user, account, cluster) in the database, within its
+  limits and QOS
+- **Why this value:** the accounts are how this cluster decides who may run and who gets what share: a user the
+  directory knows but no account names must be refused, with a message that says why
+- **When it is wrong:** without it, anybody who can log in runs anything. With it and no associations yet (before
+  the accounts are made): every job is refused, `Invalid account or account/partition combination specified`
+- **Where it shows:** `scontrol show config | grep Enforce`; `sacctmgr show assoc`
+
+### `GresTypes=gpu` (from the nodes' `gres`)
+
+- **Does:** names the kinds of generic resources the nodes may have; a `Gres=` of another kind is refused
+- **Why this value:** written from the kinds the nodes' lists name, so it cannot disagree with them
+- **When it is wrong:** a kind missing here: slurmctld refuses the node lines that name it
+- **Where it shows:** `scontrol show config | grep GresTypes`
+
+### `NodeName=<name> NodeAddr=<mesh address> <line> Gres=<name>:<type>:<count>` (`slurm_common_nodes`)
+
+- **Does:** a compute node: its name (its short host name), where slurmctld reaches it, what it has
+- **Why this value:** `NodeAddr` the mesh address, so Slurm never asks DNS and its traffic stays on the mesh. The
+  line (`CPUs`, the sockets, cores and threads, `RealMemory` in MB) is decided per machine from what `slurmd -C`
+  prints, and is the lab's to set; `RealMemory` a little under what the machine has, so the system keeps some.
+  `Gres` counts each node's `gres` entries by name and type
+- **When it is wrong:** more than the machine has: the node goes `INVAL` / `DRAIN` with `Low socket*core*thread
+  count` or `Low RealMemory`. A wrong `NodeAddr`: the node stays `DOWN`, `Not responding`
+- **Where it shows:** `scontrol show node <name>`; `sinfo -N -l`. Before its `slurmd` runs a node is `unk`
+
+### `PartitionName=<name> Nodes=<list> [Default=YES] MaxTime=<time> [PriorityTier=<n>]` (`slurm_common_partitions`)
+
+- **Does:** a queue: which nodes, the longest a job may ask for, which partition a job lands in when it names none
+  (`Default=YES`, exactly one), and which partition's jobs the scheduler looks at first (`PriorityTier`, higher first)
+- **Why this value:** the lab's: here `compute` (the default, a day) and `debug` (the same nodes, half an hour, tier
+  2: short tests start before long work). The role refuses a partition naming a node that is not in the node list,
+  and anything but exactly one default
+- **When it is wrong:** a job asking for more than `MaxTime`: it waits with `PartitionTimeLimit` (pending forever)
+- **Where it shows:** `scontrol show partition`; `sinfo`
+
+### Not set
+
+- `SlurmctldPidFile`: started by systemd with `--systemd`, slurmctld writes no PID file (seen: its folder stays
+  empty); systemd has the PID from the daemon itself
+- `SlurmctldLogFile`, `SlurmdLogFile`: unset, the daemons log to syslog, which is the journal: `journalctl -u
+  slurmctld`
+- `SlurmctldPort`, `SlurmdPort`, `DbdPort`: the defaults 6817, 6818, 6819
+- An address to listen on: slurmctld and slurmdbd listen on every address of the machine (Slurm has no setting for
+  it); the others reach them only by the mesh address they are given
+
+## cgroup.conf (`/etc/slurm/cgroup.conf`, role `slurm_common`)
+
+Read by `slurmd` on each node when a job starts. What is in force for a job: `cat
+/sys/fs/cgroup/system.slice/slurmstepd.scope/job_<id>/cpuset.cpus.effective` (and `memory.max`) on its node.
+
+### `CgroupPlugin=cgroup/v2`
+
+- **Does:** the kernel's cgroup v2 (the one tree), which Ubuntu runs alone
+- **Why this value:** written rather than left to `autodetect`, so a machine on v1 fails loudly instead of acting
+  differently
+- **When it is wrong:** on a v1 machine: `slurmd` fails at start
+- **Where it shows:** `scontrol show config` lists it under the cgroup part; `stat -fc %T /sys/fs/cgroup` says `cgroup2fs`
+
+### `ConstrainCores=yes`, `ConstrainRAMSpace=yes`, `ConstrainSwapSpace=yes`, `ConstrainDevices=yes`
+
+- **Does:** a job may use only its cores (`cpuset`), only the memory it asked for (`memory.max`; above it, the
+  kernel's OOM killer ends the job), no more swap than that, and only the devices it was given (a GPU it did not ask
+  for is not there)
+- **Why this value:** the fences are the point of a shared node: one user's job cannot slow, starve or crash
+  another's. Swap held too, else a job over its memory slows the whole node by swapping instead of ending
+- **When it is wrong:** off: a job asking for one core uses all; the node's memory runs out and the wrong process is
+  killed
+- **Where it shows:** in a job, `nproc` and `cat /proc/self/cgroup`; `sacct -o State` says `OUT_OF_MEMORY` for a
+  job ended at its limit
+
+## gres.conf (`/etc/slurm/gres.conf`, role `slurm_common`)
+
+### `NodeName=<name> Name=gpu Type=<type> File=<device>` (each node's `gres`)
+
+- **Does:** which device file is the node's GPU: `slurmd` gives a job that asked for it (`--gres=gpu:1`) that file,
+  and `ConstrainDevices` hides it from every other job
+- **Why this value:** written for each node by its name, so one file serves every machine (each `slurmd` takes its
+  own lines). The device is the render node (`/dev/dri/renderD<n>`), what compute programs open
+- **When it is wrong:** a file that does not exist: the node goes `INVAL` (`gres/gpu count reported lower than
+  configured`)
+- **Where it shows:** `scontrol show node <name>` (`Gres=`); `slurmd -G` on the node
+
+## Accounting (`/etc/slurm/slurmdbd.conf` and MariaDB, role `slurmdbd`)
+
+`slurmdbd` keeps the cluster's records in MariaDB on the same machine. `slurmdbd.conf` holds the database password:
+`slurm:slurm 0600` (slurmdbd refuses to start on a file others can read). slurmdbd logs to the journal:
+`journalctl -u slurmdbd`.
+
+### `DbdHost=<controller's short host name>` (`slurmdbd_host`)
+
+- **Does:** the machine slurmdbd runs on; it checks this against its own host name
+- **Why this value:** the controller's name (Ubuntu's `hostname -s`)
+- **When it is wrong:** slurmdbd exits: `This host not configured to run SlurmDBD`
+- **Where it shows:** `journalctl -u slurmdbd` at start
+
+### `SlurmUser=slurm`, `PidFile=/run/slurmdbd/slurmdbd.pid`
+
+- **Does:** the user slurmdbd runs as (the unit's `User=` must match), where it writes its PID
+- **Why this value:** the unit runs it as `slurm` and makes `/run/slurmdbd` for it (`RuntimeDirectory=`); the default
+  PID file `/var/run/slurmdbd.pid` is not writable by `slurm` (unlike slurmctld, slurmdbd under `-D` does write one)
+- **When it is wrong:** the default PID file: an error at each start
+- **Where it shows:** `ls /run/slurmdbd/`
+
+### `StorageType=accounting_storage/mysql`, `StorageHost=localhost`, `StorageLoc=slurm_acct_db`, `StorageUser=slurm`, `StoragePass=<password>` (`slurmdbd_storage_host`, `slurmdbd_db_name`, `slurmdbd_db_user`, `slurmdbd_db_password`)
+
+- **Does:** where the records go: MariaDB (the MySQL plugin, package `slurm-wlm-mysql-plugin`), on this machine, the
+  database `slurm_acct_db` as user `slurm` with its password
+- **Why this value:** the database is slurmdbd's alone and beside it, reached by MariaDB's local socket port. The
+  names are Slurm's defaults, written because the role makes these very objects (`CREATE DATABASE`, `CREATE USER
+  ... IDENTIFIED BY`, `GRANT ALL ON slurm_acct_db.*`): the file and the SQL name the same things. slurmdbd makes its
+  tables itself at its first start
+- **When it is wrong:** a wrong password: slurmdbd exits, `mysql_real_connect failed: 1045 Access denied`
+- **Where it shows:** `sudo mariadb -e 'SHOW TABLES' slurm_acct_db` (`<cluster>_job_table` and the like, named
+  after the cluster)
+
+### `bind-address = 127.0.0.1` (`/etc/mysql/mariadb.conf.d/60-slurmdbd.cnf`, `slurmdbd_mariadb_bind`)
+
+- **Does:** MariaDB listens on this machine only
+- **Why this value:** only slurmdbd talks to it. Ubuntu's own `50-server.cnf` says the same; written here so the
+  choice does not depend on it
+- **When it is wrong:** another address: the database is open to every machine that reaches it
+- **Where it shows:** `sudo ss -ltnp | grep 3306`
+
+### `innodb_buffer_pool_size = 512M`, `innodb_lock_wait_timeout = 900` (`slurmdbd_mariadb_buffer_pool`, `slurmdbd_mariadb_lock_wait_timeout`)
+
+- **Does:** InnoDB's cache of tables and indexes in memory; how long a query waits for a lock before it gives up
+- **Why this value:** Slurm's accounting guide asks for a pool of 5 to 50 percent of the memory and at least 4 GiB,
+  and a lock wait of 900 s (purges and big reports hold locks long; MariaDB's 50 s would fail them). The controller
+  here has 3 GiB in all, shared with slurmctld: 512M is a sixth, and slurmdbd says so at each start, `error: Database
+  settings not recommended values: innodb_buffer_pool_size`: expected, and harmless at this size of database
+- **When it is wrong:** too large for the machine: MariaDB or slurmctld is killed for memory. The lock wait too
+  short: `sacctmgr` and purges fail with `Lock wait timeout exceeded`
+- **Where it shows:** `sudo mariadb -e "SHOW VARIABLES LIKE 'innodb_%'"`; the line above in `journalctl -u slurmdbd`
+
+## The daemons' units (drop-ins, roles `slurmdbd` and `slurmctld`)
+
+### `ExecStartPost=-/usr/bin/timeout 30 /bin/sh -c 'until ss -Hltn sport = :6819 | grep -q .; do sleep 0.5; done'` (`slurmdbd.service.d/ready.conf`)
+
+- **Does:** slurmdbd counts as started only once it listens on 6819 (30 s at most; the `-` means a timeout never
+  fails slurmdbd itself)
+- **Why this value:** the package's unit is `Type=simple`: systemd calls it started the moment it runs, before it
+  listens. A slurmctld ordered after it then starts first in effect, its registration with slurmdbd is refused
+  (`Connection refused`, `Association database appears down, reading from state files`), and slurmctld tries again
+  only about five minutes later: until then `sacctmgr show cluster` shows `ControlHost` empty and `ControlPort` 0
+  (seen after a reboot: registered 5 min 1 s after the start). systemd treats a `Type=simple` unit as started only
+  once its `ExecStartPost` is done
+- **When it is wrong:** without it, after every boot: five minutes with the controller unregistered as above (or
+  `systemctl restart slurmctld` sooner)
+- **Where it shows:** `systemctl show slurmdbd -p ExecStartPost`; after a boot, `sacctmgr show cluster` with a port
+
+### `After=`, `Wants=` (`slurmctld.service.d/after.conf`, `slurmctld_after`)
+
+- **Does:** slurmctld starts after these units, and pulls them in
+- **Why this value:** the lab names the mesh's unit (`wg-quick@<interface>`: its address must be up for the others to
+  reach the controller there) and `slurmdbd.service` where slurmdbd is beside it (with `ready.conf` above, slurmctld
+  then finds it listening). The package's unit already orders it after `munge` and the network
+- **When it is wrong:** without the mesh: slurmctld starts before its address is there; it listens on every address,
+  so it is reachable once the mesh comes up, but its first contacts fail
+- **Where it shows:** `systemctl show slurmctld -p After -p Wants`

@@ -1,0 +1,58 @@
+---
+# Slurm's controller: the unit's drop-in, the package (its postinst starts slurmctld: slurm.conf is there already,
+# from slurm_common; slurmdbd should be up first, so the cluster registers at once), the state folder, slurmctld
+# running. At its first start slurmctld adds the cluster to the accounting database itself. Steps by hand: README.md
+- name: The unit's drop-in folder
+  become: true
+  ansible.builtin.file:
+    path: /etc/systemd/system/slurmctld.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: slurmctld_after | length > 0
+
+- name: The unit's drop-in (the units it starts after)
+  become: true
+  ansible.builtin.template:
+    src: slurmctld-after.conf.j2
+    dest: /etc/systemd/system/slurmctld.service.d/after.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: slurmctld_after | length > 0
+  notify: Restart slurmctld
+
+- name: No drop-in when there is nothing to order after
+  become: true
+  ansible.builtin.file:
+    path: /etc/systemd/system/slurmctld.service.d/after.conf
+    state: absent
+  when: slurmctld_after | length == 0
+  notify: Restart slurmctld
+
+- name: The slurmctld package (and the commands, slurm-client)
+  become: true
+  ansible.builtin.apt:
+    name: slurmctld
+    state: present
+  register: slurmctld_package
+
+- name: The controller's state (StateSaveLocation; its own, nobody else reads it)
+  become: true
+  ansible.builtin.file:
+    path: "{{ slurm_common_state_dir }}"
+    state: directory
+    owner: slurm
+    group: slurm
+    mode: "0700"
+  notify: Restart slurmctld
+
+- name: The slurmctld daemon, running and at every boot
+  become: true
+  ansible.builtin.systemd_service:
+    name: slurmctld
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and slurmctld_package is changed)

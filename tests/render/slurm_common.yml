@@ -1,0 +1,137 @@
+---
+# Role slurm_common: slurm.conf, cgroup.conf and gres.conf for a made-up cluster of a controller and two nodes (one
+# with a GPU), rendered; and the role's checks of its variables (tasks/assert.yml) passing it and refusing bad
+# clusters (slurm_common/refused.yml).
+- name: slurm_common | the made-up cluster
+  ansible.builtin.set_fact:
+    slurm_common_test_vars:
+      slurm_common_cluster: testclu
+      slurm_common_controller: {name: ctl, address: 198.51.100.10}
+      slurm_common_accounting_host: 198.51.100.10
+      slurm_common_state_dir: /var/lib/slurm/slurmctld
+      slurm_common_nodes:
+        - name: node-a
+          address: 198.51.100.21
+          line: CPUs=8 Boards=1 SocketsPerBoard=1 CoresPerSocket=8 ThreadsPerCore=1 RealMemory=7000
+          gres: [{name: gpu, type: igpu, file: /dev/dri/renderD128}]
+        - name: node-b
+          address: 198.51.100.22
+          line: CPUs=4 RealMemory=3000
+      slurm_common_partitions:
+        - {name: compute, nodes: [node-a, node-b], default: true, max_time: "1-00:00:00"}
+        - {name: debug, nodes: [node-a, node-b], max_time: "00:30:00", priority_tier: 2}
+
+- name: slurm_common | the three files, rendered
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/slurm_common/templates/{{ slurm_common_test_file }}.j2"
+    dest: "{{ hpc_test_dir.path }}/{{ slurm_common_test_file }}"
+    mode: "0644"
+  loop: [slurm.conf, cgroup.conf, gres.conf]
+  loop_control:
+    loop_var: slurm_common_test_file
+  vars: &slurm_common_test_each
+    slurm_common_cluster: "{{ slurm_common_test_vars.slurm_common_cluster }}"
+    slurm_common_controller: "{{ slurm_common_test_vars.slurm_common_controller }}"
+    slurm_common_accounting_host: "{{ slurm_common_test_vars.slurm_common_accounting_host }}"
+    slurm_common_state_dir: "{{ slurm_common_test_vars.slurm_common_state_dir }}"
+    slurm_common_nodes: "{{ slurm_common_test_vars.slurm_common_nodes }}"
+    slurm_common_partitions: "{{ slurm_common_test_vars.slurm_common_partitions }}"
+
+- name: slurm_common | the files, read back
+  ansible.builtin.slurp:
+    src: "{{ hpc_test_dir.path }}/{{ slurm_common_test_file }}"
+  loop: [slurm.conf, cgroup.conf, gres.conf]
+  loop_control:
+    loop_var: slurm_common_test_file
+  register: slurm_common_test_text
+
+- name: slurm_common | slurm.conf has every key of the design once, no key twice, a line per node and partition
+  vars:
+    text: "{{ slurm_common_test_text.results[0].content | b64decode }}"
+    settings: "{{ text | regex_findall('(?m)^(?!NodeName=|PartitionName=)([A-Za-z]+)=') }}"
+  ansible.builtin.assert:
+    that:
+      - settings | unique | length == settings | length
+      - text is search('(?m)^ClusterName=testclu$')
+      - text is search('(?m)^SlurmctldHost=ctl\\(198\\.51\\.100\\.10\\)$')
+      - text is search('(?m)^SlurmUser=slurm$')
+      - text is not search('(?m)^SlurmctldPidFile=')
+      - text is search('(?m)^MailProg=/usr/bin/true$')
+      - text is search('(?m)^AuthType=auth/munge$')
+      - text is search('(?m)^StateSaveLocation=/var/lib/slurm/slurmctld$')
+      - text is search('(?m)^SelectType=select/cons_tres$')
+      - text is search('(?m)^SelectTypeParameters=CR_Core_Memory$')
+      - text is search('(?m)^ProctrackType=proctrack/cgroup$')
+      - text is search('(?m)^TaskPlugin=task/cgroup,task/affinity$')
+      - text is search('(?m)^JobAcctGatherType=jobacct_gather/cgroup$')
+      - text is search('(?m)^AccountingStorageType=accounting_storage/slurmdbd$')
+      - text is search('(?m)^AccountingStorageHost=198\\.51\\.100\\.10$')
+      - text is search('(?m)^AccountingStorageEnforce=associations,limits,qos$')
+      - text is search('(?m)^PriorityType=priority/multifactor$')
+      - text is search('(?m)^SchedulerType=sched/backfill$')
+      - text is search('(?m)^ReturnToService=1$')
+      - text is search('(?m)^GresTypes=gpu$')
+      - text | regex_findall('(?m)^NodeName=') | length == 2
+      - text is search('(?m)^NodeName=node-a NodeAddr=198\\.51\\.100\\.21 CPUs=8 Boards=1 SocketsPerBoard=1 '
+                       ~ 'CoresPerSocket=8 ThreadsPerCore=1 RealMemory=7000 Gres=gpu:igpu:1$')
+      - text is search('(?m)^NodeName=node-b NodeAddr=198\\.51\\.100\\.22 CPUs=4 RealMemory=3000$')
+      - text | regex_findall('(?m)^PartitionName=') | length == 2
+      - text | regex_findall('(?m)^PartitionName=.* Default=YES') | length == 1
+      - text is search('(?m)^PartitionName=compute Nodes=node-a,node-b Default=YES MaxTime=1-00:00:00$')
+      - text is search('(?m)^PartitionName=debug Nodes=node-a,node-b MaxTime=00:30:00 PriorityTier=2$')
+    fail_msg: "{{ text }}"
+    quiet: true
+
+- name: slurm_common | cgroup.conf has its five keys, each once
+  vars:
+    text: "{{ slurm_common_test_text.results[1].content | b64decode }}"
+  ansible.builtin.assert:
+    that:
+      - text | regex_findall('(?m)^[A-Za-z]+=') | length == 5
+      - text is search('(?m)^CgroupPlugin=cgroup/v2$')
+      - text is search('(?m)^ConstrainCores=yes$')
+      - text is search('(?m)^ConstrainRAMSpace=yes$')
+      - text is search('(?m)^ConstrainSwapSpace=yes$')
+      - text is search('(?m)^ConstrainDevices=yes$')
+    fail_msg: "{{ text }}"
+    quiet: true
+
+- name: slurm_common | gres.conf names node-a's render device, and nothing for node-b
+  vars:
+    text: "{{ slurm_common_test_text.results[2].content | b64decode }}"
+  ansible.builtin.assert:
+    that:
+      - text | regex_findall('(?m)^NodeName=') | length == 1
+      - text is search('(?m)^NodeName=node-a Name=gpu Type=igpu File=/dev/dri/renderD128$')
+    fail_msg: "{{ text }}"
+    quiet: true
+
+- name: slurm_common | the checks pass on the good cluster
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/../roles/slurm_common/tasks/assert.yml"
+  vars: *slurm_common_test_each
+
+- name: slurm_common | the checks refuse bad clusters
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/render/slurm_common/refused.yml"
+  loop:
+    - what: a partition naming a node that is not in the node list
+      partitions: >-
+        {{ [slurm_common_test_vars.slurm_common_partitions[0] | combine({'nodes': ['node-a', 'node-c']})]
+           + slurm_common_test_vars.slurm_common_partitions[1:] }}
+      nodes: "{{ slurm_common_test_vars.slurm_common_nodes }}"
+    - what: two default partitions
+      partitions: >-
+        {{ slurm_common_test_vars.slurm_common_partitions[:1]
+           + [slurm_common_test_vars.slurm_common_partitions[1] | combine({'default': true})] }}
+      nodes: "{{ slurm_common_test_vars.slurm_common_nodes }}"
+    - what: no default partition
+      partitions: "{{ [slurm_common_test_vars.slurm_common_partitions[0] | combine({'default': false})] + slurm_common_test_vars.slurm_common_partitions[1:] }}"
+      nodes: "{{ slurm_common_test_vars.slurm_common_nodes }}"
+    - what: the same node name twice
+      partitions: "{{ slurm_common_test_vars.slurm_common_partitions }}"
+      nodes: "{{ slurm_common_test_vars.slurm_common_nodes + [slurm_common_test_vars.slurm_common_nodes[0] | combine({'address': '198.51.100.23'})] }}"
+    - what: the same node address twice
+      partitions: "{{ slurm_common_test_vars.slurm_common_partitions }}"
+      nodes: "{{ slurm_common_test_vars.slurm_common_nodes[:1] + [slurm_common_test_vars.slurm_common_nodes[1] | combine({'address': '198.51.100.21'})] }}"
+  loop_control:
+    loop_var: slurm_common_test_bad
+    label: "{{ slurm_common_test_bad.what }}"

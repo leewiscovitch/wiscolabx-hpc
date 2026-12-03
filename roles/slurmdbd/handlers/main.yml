@@ -1,0 +1,15 @@
+---
+# Each daemon reads its file only at start. In a dry run on a new machine the units do not exist yet
+- name: Restart mariadb
+  become: true
+  ansible.builtin.systemd_service:
+    name: mariadb
+    state: restarted
+  when: not (ansible_check_mode and slurmdbd_mariadb_package is changed)
+
+- name: Restart slurmdbd
+  become: true
+  ansible.builtin.systemd_service:
+    name: slurmdbd
+    state: restarted
+  when: not (ansible_check_mode and slurmdbd_package is changed)

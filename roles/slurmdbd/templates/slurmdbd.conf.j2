@@ -1,0 +1,10 @@
+# {{ ansible_managed | default('Managed by Ansible') }} (role slurmdbd). Holds the database password: slurm's, 0600
+# (slurmdbd refuses a file others can read). Each value: the collection's docs/config.md. A change: restart slurmdbd
+DbdHost={{ slurmdbd_host }}
+SlurmUser=slurm
+PidFile=/run/slurmdbd/slurmdbd.pid
+StorageType=accounting_storage/mysql
+StorageHost={{ slurmdbd_storage_host }}
+StorageLoc={{ slurmdbd_db_name }}
+StorageUser={{ slurmdbd_db_user }}
+StoragePass={{ slurmdbd_db_password }}

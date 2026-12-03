@@ -2,6 +2,21 @@
 
 Newest first. Each entry: what was done, what's next.
 
+## 2026-12-03: roles `slurmd`, `slurm_client` (0.6.0); `allow_ecores`, `DefMemPerCPU`, `ReturnToService=2`
+
+- **Done:** `slurmd` (kernel arguments for GRUB with an optional reboot, a drop-in ordering it after the units given
+  and restarting it after a failure, the package); `slurm_client` (the commands); `slurm_common`:
+  `slurm_common_slurmd_parameters`, `slurm_common_def_mem_per_cpu`, `ReturnToService=2`. Render cases first, each
+  seen to fail; the overrides in the render case through a fact (no duplicate keys)
+- **Learnt in a lab:** slurmd keeps only a hybrid Intel chip's P-cores unless `SlurmdParameters=allow_ecores`
+  (`slurmd -C` ignores it); with 1, `ReturnToService` leaves a node that was switched off and on `down`; a job with
+  no `--mem` gets the whole node unless `DefMemPerCPU`
+- `docs/config.md`: those three, the drop-in, the kernel's arguments
+- In a lab: a node `idle`, jobs bound to cores, OOM, the GPU device fenced, a power cycle back by itself, the
+  controller live-migrated with a job running. `./test`: all passed
+
+Next: role `slurm_accounts`, `tests/config_documented_test.sh` (the lab's plan, Task 10).
+
 ## 2026-12-03: roles `munge`, `slurm_common`, `slurmdbd`, `slurmctld` (0.5.0), `docs/config.md`'s Slurm part
 
 - **Done:** `munge` (fixed ids, the key written before the package, which would make its own); `slurm_common` (the

@@ -281,6 +281,25 @@ daemons that run).
 - **When it is wrong:** left at the default: the error above at each start, harmless otherwise
 - **Where it shows:** `scontrol show config | grep MailProg`
 
+### `CommunicationParameters=NoCtldInAddrAny,NoInAddrAny` (`slurm_common_communication_parameters`; in `slurmdbd.conf`: `slurmdbd_communication_parameters`)
+
+- **Does:** by default every daemon listens on all of its machine's addresses (`0.0.0.0`). `NoCtldInAddrAny` binds
+  slurmctld, and `NoInAddrAny` slurmd and `srun`'s ports, to one address: **the one the machine's own name resolves
+  to** (`gethostname()`, then the resolver, `/etc/hosts` first; Slurm's `slurm_setup_addr()`). The same word in
+  `slurmdbd.conf` does it for slurmdbd: slurmdbd reads `CommunicationParameters` there, though its man page lists only
+  the IPv6 and keep-alive options (read in Slurm 25.11's `src/slurmdbd/read_config.c`, to be proven by a run)
+- **Why this value:** none by default, as on the cluster this collection is written for: its machines have the mesh
+  and their own address, and the firewall of the machines' network is the fence. A machine with a leg to a network it
+  must not serve (a cluster of one on a board with a second way out) sets both, so that nothing of Slurm listens on
+  that leg
+- **When it is wrong:** the name resolves elsewhere (Ubuntu's `127.0.1.1 <name>` line in `/etc/hosts`): slurmd
+  listens on `127.0.1.1:6818` where slurmctld never calls, and the node goes `DOWN` with `Not responding`; slurmdbd
+  there and slurmctld cannot register. The roles refuse to go on when the name does not resolve to the machine's
+  Slurm address (`slurm_common`'s `tasks/names.yml`, `slurmdbd`'s check against `slurm_common_accounting_host`).
+  Not the address the controller is given in `SlurmctldHost=`: the name's, so both must agree
+- **Where it shows:** `ss -ltnp | grep -E ':681[789]'` (one address each, not `0.0.0.0`); `getent ahostsv4 $(hostname)`;
+  `scontrol show config | grep CommunicationParameters`
+
 ### `SlurmdParameters=allow_ecores` (`slurm_common_slurmd_parameters`)
 
 - **Does:** on a chip with fast and slow cores (Intel's hybrid chips: P-cores, E-cores, LP E-cores), slurmd counts
@@ -300,6 +319,15 @@ daemons that run).
   read it: it still prints the P-cores only
 - Not in the man page of every packaged version: it was found in the library (`strings libslurmfull.so | grep
   ecores`) and proven by a run
+
+### `SchedulerParameters=<options>` (`slurm_common_scheduler_parameters`)
+
+- **Does:** tunes the main scheduler and backfill (`bf_continue`, `defer`, `bf_window=`, `kill_invalid_depend`, ...)
+- **Why this value:** none by default: Slurm's defaults suit a small queue, and an option is set only with its reason
+  in the lab that sets it. One to know: **not** `kill_invalid_depend`, where a lab wants a job whose dependency can
+  never be met to stay in the queue (`DependencyNeverSatisfied`) for a person to look at
+- **When it is wrong:** an option misspelt is logged and ignored by slurmctld (`SchedulerParameters ... invalid`)
+- **Where it shows:** `scontrol show config | grep SchedulerParameters`; `sdiag` (the backfill's cycles)
 
 ### `SchedulerType=sched/backfill`
 
@@ -410,7 +438,9 @@ daemons that run).
 - **Does:** slurmctld sends every job's record to slurmdbd, which keeps them in the database; the commands
   (`sacct`, `sacctmgr`, `sreport`) ask slurmdbd at this address too, from whatever machine they run on
 - **Why this value:** slurmdbd beside slurmctld on the controller, reached by the mesh address (never `localhost`:
-  the login node reads the same line; the role refuses it)
+  the login node reads the same line; the role refuses it). Not on a cluster of one machine either: slurmdbd listens
+  on all addresses or, with `NoInAddrAny`, on its name's address, never on `localhost` alone; the controller's
+  address is the one that always reaches it
 - **When it is wrong:** slurmdbd down: slurmctld keeps working and queues the records (`sdiag`: `DBD Agent queue
   size`), sends them when it is back; commands say `Unable to connect to database`
 - **Where it shows:** `sacctmgr show cluster` (`ControlHost` and `ControlPort` filled once slurmctld is registered;
@@ -425,6 +455,18 @@ daemons that run).
 - **When it is wrong:** without it, anybody who can log in runs anything. With it and no associations yet (before
   the accounts are made): every job is refused, `Invalid account or account/partition combination specified`
 - **Where it shows:** `scontrol show config | grep Enforce`; `sacctmgr show assoc`
+
+### `Licenses=<name>:<count>,...` (`slurm_common_licenses`)
+
+- **Does:** counted resources of the whole cluster, not of a node: a job asks them (`sbatch -L name:n`), Slurm hands
+  them out like cores and a job that finds them taken waits with the reason `Licenses`. Slurm only counts: a job that
+  asked none can still use the thing they stand for
+- **Why this value:** none by default. A cluster that runs work with a limit outside the machines (a tool's seats, a
+  service that allows N at once, one writer to a repository) names the limit here, so the queue says why a job waits
+  instead of the job finding out when it runs
+- **When it is wrong:** a count too high: jobs run together that should not; a job asking a name not on the line is
+  refused at submission (`Invalid license specification`). A changed count takes effect at `scontrol reconfigure`
+- **Where it shows:** `scontrol show lic` (total, used, free per name); `squeue -o '%i %W %r'`
 
 ### `GresTypes=gpu` (from the nodes' `gres`)
 
@@ -462,8 +504,8 @@ daemons that run).
 - `SlurmctldLogFile`, `SlurmdLogFile`: unset, the daemons log to syslog, which is the journal: `journalctl -u
   slurmctld`
 - `SlurmctldPort`, `SlurmdPort`, `DbdPort`: the defaults 6817, 6818, 6819
-- An address to listen on: slurmctld and slurmdbd listen on every address of the machine (Slurm has no setting for
-  it); the others reach them only by the mesh address they are given
+- An address to listen on: by default slurmctld, slurmd and slurmdbd listen on every address of the machine; the
+  others reach them only by the mesh address they are given. `CommunicationParameters` above binds each to one
 
 ## cgroup.conf (`/etc/slurm/cgroup.conf`, role `slurm_common`)
 

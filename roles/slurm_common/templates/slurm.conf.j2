@@ -10,6 +10,9 @@ AuthType=auth/munge
 StateSaveLocation={{ slurm_common_state_dir }}
 ReturnToService=2
 MailProg=/usr/bin/true
+{% if slurm_common_communication_parameters | length > 0 %}
+CommunicationParameters={{ slurm_common_communication_parameters | join(',') }}
+{% endif %}
 {% if slurm_common_slurmd_parameters | length > 0 %}
 SlurmdParameters={{ slurm_common_slurmd_parameters | join(',') }}
 {% endif %}
@@ -19,6 +22,9 @@ SchedulerType=sched/backfill
 SelectType=select/cons_tres
 SelectTypeParameters=CR_Core_Memory
 PriorityType=priority/multifactor
+{% if slurm_common_scheduler_parameters | length > 0 %}
+SchedulerParameters={{ slurm_common_scheduler_parameters | join(',') }}
+{% endif %}
 {% if slurm_common_priority_weight_fairshare | int > 0 %}
 PriorityWeightFairshare={{ slurm_common_priority_weight_fairshare }}
 {% endif %}
@@ -41,6 +47,11 @@ JobAcctGatherType=jobacct_gather/cgroup
 AccountingStorageType=accounting_storage/slurmdbd
 AccountingStorageHost={{ slurm_common_accounting_host }}
 AccountingStorageEnforce=associations,limits,qos
+{% if slurm_common_licenses | length > 0 %}
+
+# Licences: counted resources of the whole cluster, asked by a job with -L
+Licenses={{ slurm_common_licenses | map(attribute='name') | zip(slurm_common_licenses | map(attribute='count')) | map('join', ':') | join(',') }}
+{% endif %}
 {% set gres_names = slurm_common_nodes | map(attribute='gres', default=[]) | flatten | map(attribute='name') | unique | list %}
 {% if gres_names %}
 
@@ -48,7 +59,7 @@ AccountingStorageEnforce=associations,limits,qos
 GresTypes={{ gres_names | join(',') }}
 {% endif %}
 
-# The nodes, by their mesh addresses
+# The nodes, by their Slurm addresses (the mesh's, or the machine's own on a cluster of one)
 {% for node in slurm_common_nodes %}
 {%   set gres = [] %}
 {%   for g in node.gres | default([]) | groupby('name') %}

@@ -14,3 +14,8 @@ slurmdbd_mariadb_bind: 127.0.0.1
 # the machine's memory here, on a small one) and as slurmdbd checks at its start
 slurmdbd_mariadb_buffer_pool: 512M
 slurmdbd_mariadb_lock_wait_timeout: 900
+# How slurmdbd talks (CommunicationParameters in slurmdbd.conf), comma-joined; empty: no line, and slurmdbd listens
+# on all of its machine's addresses. NoInAddrAny binds it to the address its machine's name resolves to (Slurm's
+# code reads it there; slurmdbd.conf's man page does not list it): that must then be slurm_common_accounting_host,
+# which the role checks (docs/config.md "CommunicationParameters")
+slurmdbd_communication_parameters: []

@@ -3,6 +3,17 @@
 Newest first. The version is `galaxy.yml`'s; each lab installs the collection at a commit, so a change that
 alters a role's variables or behaviour also says so here.
 
+## 0.8.0 (2026-12-10)
+
+- Role `slurm_common`: `slurm_common_licenses` (`Licenses=`), `slurm_common_scheduler_parameters`
+  (`SchedulerParameters=`), `slurm_common_communication_parameters` (`CommunicationParameters=`), none by default.
+  With `NoCtldInAddrAny` or `NoInAddrAny` the role checks that the machine's name resolves to its Slurm address
+  (`tasks/names.yml`)
+- Role `slurmdbd`: `slurmdbd_communication_parameters` (`CommunicationParameters=` in `slurmdbd.conf`); with
+  `NoInAddrAny` the role checks that the name resolves to `slurm_common_accounting_host`
+- A cluster of one machine (the controller its own only node) tested (`tests/render/slurm_common_one.yml`).
+  `slurm_common_accounting_host` stays never `localhost`, also there: slurmdbd never listens on localhost alone
+
 ## 0.7.0 (2026-12-03)
 
 - Role `slurm_accounts`: accounts and users added to the accounting database with `sacctmgr` when missing, never

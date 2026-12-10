@@ -2,6 +2,20 @@
 
 Newest first. Each entry: what was done, what's next.
 
+## 2026-12-10: licences, scheduler and communication parameters, a cluster of one machine (0.8.0)
+
+- **Done:** `slurm_common`: `slurm_common_licenses`, `_scheduler_parameters`, `_communication_parameters`;
+  `tasks/names.yml` (with `NoCtldInAddrAny`/`NoInAddrAny`, the machine's name must resolve to its Slurm address);
+  `slurmdbd`: `slurmdbd_communication_parameters`, and its name checked against the accounting address. Render case
+  `tests/render/slurm_common_one.yml` (the controller its own only node), written first and seen to fail
+- **Learnt from Slurm's code (25.11.2):** the "not on all addresses" switches bind to what `gethostname()` resolves
+  to, not to the address in `SlurmctldHost=`/`NodeAddr=`; on Ubuntu that is `127.0.1.1` until `/etc/hosts` says
+  otherwise. slurmdbd reads `CommunicationParameters` from `slurmdbd.conf` (its man page doesn't say so). So the
+  accounting host stays never `localhost`, also on one machine (the lab's plan had asked for that; dropped, why above)
+- `docs/config.md`: `CommunicationParameters`, `Licenses`, `SchedulerParameters`; "Not set" corrected
+
+Next: the lab's playbook on a one-board cluster proves the binding (`ss -ltn`), and its result goes back here.
+
 ## 2026-12-03: role `slurm_accounts`, fair share, `EnforcePartLimits` (0.7.0)
 
 - **Done:** `slurm_accounts` (accounts and users by `sacctmgr -i`, only what `show assoc` lacks, never removes);

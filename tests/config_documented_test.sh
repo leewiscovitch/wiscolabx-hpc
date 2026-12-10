@@ -18,7 +18,7 @@ fi
 rm -f "$keep.log"
 
 files=()
-for f in slurm.conf slurm-params.conf cgroup.conf gres.conf slurmdbd.conf; do
+for f in slurm.conf slurm-params.conf slurm-one.conf cgroup.conf gres.conf slurmdbd.conf slurmdbd-comm.conf; do
   [ -f "$keep/$f" ] || { echo "config_documented_test: $f was not rendered" >&2; exit 1; }
   files+=("$keep/$f")
 done

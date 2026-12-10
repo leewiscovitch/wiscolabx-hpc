@@ -1,0 +1,101 @@
+---
+# Role slurm_common for a cluster of one machine: the controller is also its only node (the same name, the same
+# address), with licences, scheduler parameters and communication parameters that keep every daemon off the wildcard
+# address. slurm.conf rendered and asserted on; the role's checks pass it; its name check (tasks/names.yml) passes
+# when the machine's name resolves to its Slurm address and refuses it when it resolves elsewhere (Ubuntu's
+# 127.0.1.1 line), since NoInAddrAny and NoCtldInAddrAny bind to what the name resolves to.
+- name: slurm_common one machine | the made-up cluster
+  ansible.builtin.set_fact:
+    slurm_common_one_vars: &slurm_common_one_each
+      slurm_common_cluster: onebox
+      slurm_common_controller: {name: box, address: 192.0.2.10}
+      slurm_common_accounting_host: 192.0.2.10
+      slurm_common_state_dir: /var/lib/slurm/slurmctld
+      slurm_common_nodes:
+        - {name: box, address: 192.0.2.10, line: CPUs=4 RealMemory=6000}
+      slurm_common_partitions:
+        - {name: work, nodes: [box], default: true, max_time: "12:00:00"}
+      slurm_common_licenses:
+        - {name: seat, count: 2}
+        - {name: big, count: 1}
+        - {name: repo-thing, count: 1}
+      slurm_common_scheduler_parameters: [bf_continue]
+      slurm_common_communication_parameters: [NoCtldInAddrAny, NoInAddrAny]
+      slurm_common_slurmd_parameters: []
+      slurm_common_def_mem_per_cpu: 1500
+      slurm_common_priority_weight_fairshare: 0
+      slurm_common_priority_calc_period: 0
+      slurm_common_enforce_part_limits: ALL
+
+- name: slurm_common one machine | slurm.conf, rendered
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/slurm_common/templates/slurm.conf.j2"
+    dest: "{{ hpc_test_dir.path }}/slurm-one.conf"
+    mode: "0644"
+  vars: *slurm_common_one_each
+
+- name: slurm_common one machine | that file, read back
+  ansible.builtin.slurp:
+    src: "{{ hpc_test_dir.path }}/slurm-one.conf"
+  register: slurm_common_one_text
+
+- name: slurm_common one machine | the controller and its one node at one address; the three new keys once each
+  vars:
+    text: "{{ slurm_common_one_text.content | b64decode }}"
+    settings: "{{ text | regex_findall('(?m)^(?!NodeName=|PartitionName=)([A-Za-z]+)=') }}"
+  ansible.builtin.assert:
+    that:
+      - settings | unique | length == settings | length
+      - text is search('(?m)^SlurmctldHost=box\\(192\\.0\\.2\\.10\\)$')
+      - text is search('(?m)^AccountingStorageHost=192\\.0\\.2\\.10$')
+      - text | regex_findall('(?m)^NodeName=') | length == 1
+      - text is search('(?m)^NodeName=box NodeAddr=192\\.0\\.2\\.10 CPUs=4 RealMemory=6000$')
+      - text is search('(?m)^PartitionName=work Nodes=box Default=YES MaxTime=12:00:00$')
+      - text is search('(?m)^Licenses=seat:2,big:1,repo-thing:1$')
+      - text is search('(?m)^SchedulerParameters=bf_continue$')
+      - text is search('(?m)^CommunicationParameters=NoCtldInAddrAny,NoInAddrAny$')
+      - text is search('(?m)^DefMemPerCPU=1500$')
+    fail_msg: "{{ text }}"
+    quiet: true
+
+- name: slurm_common one machine | the role's checks pass it
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/../roles/slurm_common/tasks/assert.yml"
+  vars: *slurm_common_one_each
+
+- name: slurm_common one machine | the name check passes when the name resolves to the Slurm address
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/../roles/slurm_common/tasks/names.yml"
+  vars:
+    <<: *slurm_common_one_each
+    slurm_common_own_name: box
+    slurm_common_own_address: 192.0.2.10
+
+- name: slurm_common one machine | the name check is not asked without the two parameters
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/../roles/slurm_common/tasks/names.yml"
+  vars:
+    slurm_common_controller: "{{ slurm_common_one_vars.slurm_common_controller }}"
+    slurm_common_nodes: "{{ slurm_common_one_vars.slurm_common_nodes }}"
+    slurm_common_communication_parameters: []
+    slurm_common_own_name: box
+    slurm_common_own_address: 127.0.1.1
+
+- name: slurm_common one machine | refused? the name resolving to 127.0.1.1, and bad licences
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/render/slurm_common/one_refused.yml"
+  loop:
+    - what: the name resolving to 127.0.1.1
+      file: names.yml
+      vars: {slurm_common_own_name: box, slurm_common_own_address: 127.0.1.1}
+    - what: a licence with no count
+      file: assert.yml
+      vars: {slurm_common_licenses: [{name: seat}]}
+    - what: a licence named twice
+      file: assert.yml
+      vars: {slurm_common_licenses: [{name: seat, count: 1}, {name: seat, count: 2}]}
+    - what: a licence with a space in its name
+      file: assert.yml
+      vars: {slurm_common_licenses: [{name: a seat, count: 1}]}
+    - what: a licence with a count of 0
+      file: assert.yml
+      vars: {slurm_common_licenses: [{name: seat, count: 0}]}
+  loop_control:
+    loop_var: slurm_common_one_bad
+    label: "{{ slurm_common_one_bad.what }}"

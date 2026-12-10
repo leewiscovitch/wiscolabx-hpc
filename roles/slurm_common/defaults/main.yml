@@ -5,7 +5,9 @@ slurm_common_cluster: ""
 slurm_common_controller: {}
 # Where the commands and slurmctld reach slurmdbd (AccountingStorageHost): the controller's mesh address by default,
 # where this collection runs slurmdbd. An address every machine of the cluster reaches, never localhost: sacctmgr
-# on the login node reads the same line
+# on the login node reads the same line. Not even on a cluster of one machine: slurmdbd listens on all addresses, or
+# (CommunicationParameters=NoInAddrAny in slurmdbd.conf) on the address its own name resolves to, never on localhost
+# alone, so the controller's address is the one that always reaches it
 slurm_common_accounting_host: "{{ slurm_common_controller.address | default('') }}"
 # slurmctld's state (StateSaveLocation): on the controller's own disk. The package makes this folder
 slurm_common_state_dir: /var/lib/slurm/slurmctld
@@ -37,3 +39,14 @@ slurm_common_partitions: []
 # 64030"). Made before any package, the same on every machine
 slurm_common_uid: 64030
 slurm_common_gid: 64030
+# Licences the cluster counts (Licenses=), each {name, count}: a job asks them (sbatch -L name:n) and waits with
+# reason Licenses while they are taken. Empty: no line (docs/config.md "Licenses")
+slurm_common_licenses: []
+# The scheduler's options (SchedulerParameters), comma-joined; empty: no line, Slurm's defaults
+# (docs/config.md "SchedulerParameters")
+slurm_common_scheduler_parameters: []
+# How the daemons and commands talk (CommunicationParameters), comma-joined; empty: no line, and every daemon
+# listens on all of its machine's addresses. NoCtldInAddrAny (slurmctld) and NoInAddrAny (slurmd, srun) bind each to
+# the address the machine's own name resolves to: the role then checks that this is its Slurm address
+# (tasks/names.yml; docs/config.md "CommunicationParameters")
+slurm_common_communication_parameters: []

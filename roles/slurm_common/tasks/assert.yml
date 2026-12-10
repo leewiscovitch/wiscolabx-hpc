@@ -22,9 +22,15 @@
       - slurm_common_partitions | map(attribute='name') | unique | length == slurm_common_partitions | length
       - slurm_common_partitions | selectattr('default', 'defined') | selectattr('default') | list | length == 1
       - slurm_common_part_nodes | difference(slurm_common_node_names) | length == 0
+      - slurm_common_licenses | selectattr('name', 'defined') | selectattr('name', 'match', '^[A-Za-z0-9_-]+$')
+        | list | length == slurm_common_licenses | length
+      - slurm_common_licenses | map(attribute='name', default='') | unique | length == slurm_common_licenses | length
+      - slurm_common_licenses | map(attribute='count', default=0) | map('int') | select('>', 0) | list | length
+        == slurm_common_licenses | length
     fail_msg: >-
       slurm_common_cluster (lower case), slurm_common_controller {name, address}, slurm_common_nodes and
       slurm_common_partitions are required; the nodes' names and addresses each unique, each with its line;
       exactly one partition with default: true; a partition names only nodes of slurm_common_nodes;
-      slurm_common_accounting_host an address every machine reaches, not localhost
+      slurm_common_accounting_host an address every machine reaches, not localhost; each licence {name, count}, its
+      name letters, digits, _ and - and once, its count 1 or more
     quiet: true

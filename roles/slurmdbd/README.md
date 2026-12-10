@@ -19,6 +19,7 @@ it. At its first start slurmdbd makes its tables itself; slurmctld adds the clus
 | `slurmdbd_mariadb_bind` | `127.0.0.1` | MariaDB's `bind-address` |
 | `slurmdbd_mariadb_buffer_pool` | `512M` | `innodb_buffer_pool_size` (Slurm asks for 4 GiB or more; a small controller cannot) |
 | `slurmdbd_mariadb_lock_wait_timeout` | `900` | `innodb_lock_wait_timeout` |
+| `slurmdbd_communication_parameters` | `[]` | `CommunicationParameters` in `slurmdbd.conf`; `NoInAddrAny` binds slurmdbd to its name's address, which must then be `slurm_common_accounting_host` (the role checks); empty: no line, all addresses |
 
 Every value: `docs/config.md` "Accounting" and "The daemons' units".
 

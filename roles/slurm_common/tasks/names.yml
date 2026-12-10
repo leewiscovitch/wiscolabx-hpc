@@ -1,0 +1,27 @@
+---
+# With NoCtldInAddrAny (slurmctld) or NoInAddrAny (slurmd, srun), a daemon binds to the address its machine's own
+# name resolves to (gethostname, then the resolver: /etc/hosts first). On Ubuntu that is 127.0.1.1 unless the hosts
+# file says otherwise, and slurmd would then listen where slurmctld never calls. So the name must resolve to the
+# machine's Slurm address: the controller's for slurmctld, the node's for slurmd. Given slurm_common_own_name (the
+# short host name) and slurm_common_own_address (the first IPv4 address it resolves to); also
+# tests/render/slurm_common_one.yml's
+- name: The machine's name resolves to its Slurm address
+  vars:
+    slurm_common_params: "{{ slurm_common_communication_parameters | map('lower') | list }}"
+    slurm_common_own_node: >-
+      {{ slurm_common_nodes | selectattr('name', 'equalto', slurm_common_own_name) | map(attribute='address') | list }}
+  ansible.builtin.assert:
+    that:
+      - >-
+        'noctldinaddrany' not in slurm_common_params
+        or slurm_common_controller.name != slurm_common_own_name
+        or slurm_common_own_address == slurm_common_controller.address
+      - >-
+        'noinaddrany' not in slurm_common_params
+        or slurm_common_own_node | length == 0
+        or slurm_common_own_address == slurm_common_own_node[0]
+    fail_msg: >-
+      {{ slurm_common_own_name }} resolves to {{ slurm_common_own_address }}, not to its Slurm address: with
+      CommunicationParameters={{ slurm_common_communication_parameters | join(',') }} its daemons would listen there.
+      Make the name resolve to the Slurm address first (its /etc/hosts line)
+    quiet: true

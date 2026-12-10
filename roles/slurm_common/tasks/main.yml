@@ -5,6 +5,23 @@
 - name: The variables
   ansible.builtin.include_tasks: assert.yml
 
+# Only when a daemon binds to its name's address (tasks/names.yml says why)
+- name: The address this machine's name resolves to
+  ansible.builtin.command:
+    cmd: getent ahostsv4 {{ ansible_facts['hostname'] }}
+  register: slurm_common_getent
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: slurm_common_communication_parameters | map('lower') | intersect(['noinaddrany', 'noctldinaddrany']) | length > 0
+
+- name: The name's address checked
+  ansible.builtin.include_tasks: names.yml
+  vars:
+    slurm_common_own_name: "{{ ansible_facts['hostname'] }}"
+    slurm_common_own_address: "{{ (slurm_common_getent.stdout | default('')).split() | first | default('none') }}"
+  when: slurm_common_getent is not skipped
+
 - name: The slurm group, its id fixed
   become: true
   ansible.builtin.group:

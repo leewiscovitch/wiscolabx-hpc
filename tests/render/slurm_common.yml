@@ -41,6 +41,9 @@
     slurm_common_priority_weight_fairshare: "{{ slurm_common_test_extra.priority_weight_fairshare | default(0) }}"
     slurm_common_priority_calc_period: "{{ slurm_common_test_extra.priority_calc_period | default(0) }}"
     slurm_common_enforce_part_limits: "{{ slurm_common_test_extra.enforce_part_limits | default('') }}"
+    slurm_common_licenses: []
+    slurm_common_scheduler_parameters: []
+    slurm_common_communication_parameters: []
 
 - name: slurm_common | the files, read back
   ansible.builtin.slurp:
@@ -89,6 +92,9 @@
       - text is not search('(?m)^PriorityWeightFairshare=')
       - text is not search('(?m)^PriorityCalcPeriod=')
       - text is not search('(?m)^EnforcePartLimits=')
+      - text is not search('(?m)^Licenses=')
+      - text is not search('(?m)^SchedulerParameters=')
+      - text is not search('(?m)^CommunicationParameters=')
     fail_msg: "{{ text }}"
     quiet: true
 

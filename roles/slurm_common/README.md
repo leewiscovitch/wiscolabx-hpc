@@ -22,10 +22,16 @@ roles can compare it across the machines (a node with another `slurm.conf` acts 
 | `slurm_common_priority_weight_fairshare` | `0` | `PriorityWeightFairshare`; `0`: no line, every priority weight stays 0 |
 | `slurm_common_enforce_part_limits` | `""` | `EnforcePartLimits` (`ALL`, `ANY`, `NO`); empty: no line (Slurm's `NO`) |
 | `slurm_common_priority_calc_period` | `0` | `PriorityCalcPeriod` (minutes); `0`: no line (Slurm's 5) |
+| `slurm_common_licenses` | `[]` | `Licenses`: `[{name, count}]`, a name once, a count of 1 or more; empty: no line |
+| `slurm_common_scheduler_parameters` | `[]` | `SchedulerParameters`, comma-joined; empty: no line |
+| `slurm_common_communication_parameters` | `[]` | `CommunicationParameters`, comma-joined (`NoCtldInAddrAny`, `NoInAddrAny`: the daemons bind to the address the machine's name resolves to, not to all); empty: no line |
 | `slurm_common_uid`, `slurm_common_gid` | `64030` | the package's own id for `slurm` |
 
 The checks refuse: a node name or address twice, a node without its line, no default partition or two, a partition
-naming a node that is not in the list, `localhost` as the accounting host. Every value in the files:
+naming a node that is not in the list, `localhost` as the accounting host, a bad licence. With `NoCtldInAddrAny` or
+`NoInAddrAny`, the machine's name must resolve (`getent ahostsv4 $(hostname)`) to its Slurm address, the
+controller's or its node's (`tasks/names.yml`): Ubuntu's `127.0.1.1 <name>` line would bind the daemons there. A
+cluster of one machine is the controller with itself as its only node, at one address. Every value in the files:
 `docs/config.md` "Slurm", "cgroup.conf", "gres.conf".
 
 ## What it writes
@@ -43,4 +49,5 @@ sudo install -d -m 0755 /etc/slurm
 # write the three files (docs/config.md has each line), the same on every machine:
 sudo install -m 0644 slurm.conf cgroup.conf gres.conf /etc/slurm/
 sha1sum /etc/slurm/{slurm,cgroup,gres}.conf               # compare across the machines
+getent ahostsv4 $(hostname)    # with NoInAddrAny / NoCtldInAddrAny: must print the Slurm address first
 ```

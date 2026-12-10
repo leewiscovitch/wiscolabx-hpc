@@ -4,6 +4,28 @@
 - name: The variables
   ansible.builtin.include_tasks: assert.yml
 
+# NoInAddrAny: slurmdbd listens on its name's address, and every client calls slurm_common_accounting_host
+- name: The address this machine's name resolves to
+  ansible.builtin.command:
+    cmd: getent ahostsv4 {{ ansible_facts['hostname'] }}
+  register: slurmdbd_getent
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: "'noinaddrany' in slurmdbd_communication_parameters | map('lower')"
+
+- name: The accounting address is where slurmdbd will listen
+  vars:
+    slurmdbd_own_address: "{{ (slurmdbd_getent.stdout | default('')).split() | first | default('none') }}"
+  ansible.builtin.assert:
+    that:
+      - slurmdbd_own_address == slurm_common_accounting_host
+    fail_msg: >-
+      {{ ansible_facts['hostname'] }} resolves to {{ slurmdbd_own_address }}: with NoInAddrAny slurmdbd would listen
+      there, but slurm_common_accounting_host is {{ slurm_common_accounting_host }}. Make the name resolve to it first
+    quiet: true
+  when: slurmdbd_getent is not skipped
+
 - name: MariaDB (server and client)
   become: true
   ansible.builtin.apt:

@@ -13,6 +13,7 @@
         slurm_common_state_dir: "{{ slurm_common_test_vars.slurm_common_state_dir }}"
         slurm_common_nodes: "{{ slurm_common_test_bad.nodes }}"
         slurm_common_partitions: "{{ slurm_common_test_bad.partitions }}"
+        slurm_common_licenses: []
 
     - name: slurm_common | the checks let it through
       ansible.builtin.set_fact:

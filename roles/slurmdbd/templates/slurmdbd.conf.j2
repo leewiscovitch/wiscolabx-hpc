@@ -2,6 +2,9 @@
 # (slurmdbd refuses a file others can read). Each value: the collection's docs/config.md. A change: restart slurmdbd
 DbdHost={{ slurmdbd_host }}
 SlurmUser=slurm
+{% if slurmdbd_communication_parameters | length > 0 %}
+CommunicationParameters={{ slurmdbd_communication_parameters | join(',') }}
+{% endif %}
 PidFile=/run/slurmdbd/slurmdbd.pid
 StorageType=accounting_storage/mysql
 StorageHost={{ slurmdbd_storage_host }}

@@ -14,7 +14,12 @@ Newest first. Each entry: what was done, what's next.
   accounting host stays never `localhost`, also on one machine (the lab's plan had asked for that; dropped, why above)
 - `docs/config.md`: `CommunicationParameters`, `Licenses`, `SchedulerParameters`; "Not set" corrected
 
-Next: the lab's playbook on a one-board cluster proves the binding (`ss -ltn`), and its result goes back here.
+- **Seen in a lab** (one board, Ubuntu's 25.11.2): with the name resolving to the board's address, slurmctld
+  (6817), slurmd (6818) and slurmdbd (6819) each listened there only, MariaDB on `127.0.0.1`, also after a reboot;
+  the name check stopped the lab's dry run while the name still resolved to `127.0.1.1`, as meant. Licences
+  (`Licenses` as the reason), a fifth job on `Resources`, holds and dependencies as Slurm's docs say
+
+Next: nothing planned here; the lab's job runner builds on it.
 
 ## 2026-12-03: role `slurm_accounts`, fair share, `EnforcePartLimits` (0.7.0)
 

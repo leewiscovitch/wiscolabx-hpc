@@ -287,7 +287,7 @@ daemons that run).
   slurmctld, and `NoInAddrAny` slurmd and `srun`'s ports, to one address: **the one the machine's own name resolves
   to** (`gethostname()`, then the resolver, `/etc/hosts` first; Slurm's `slurm_setup_addr()`). The same word in
   `slurmdbd.conf` does it for slurmdbd: slurmdbd reads `CommunicationParameters` there, though its man page lists only
-  the IPv6 and keep-alive options (read in Slurm 25.11's `src/slurmdbd/read_config.c`, to be proven by a run)
+  the IPv6 and keep-alive options (read in Slurm 25.11's `src/slurmdbd/read_config.c`; seen on a cluster of one machine with Ubuntu's 25.11.2: `ss -ltnp` showed slurmctld, slurmd and slurmdbd each on the name's address only, MariaDB on `127.0.0.1`, also after a reboot)
 - **Why this value:** none by default, as on the cluster this collection is written for: its machines have the mesh
   and their own address, and the firewall of the machines' network is the fence. A machine with a leg to a network it
   must not serve (a cluster of one on a board with a second way out) sets both, so that nothing of Slurm listens on

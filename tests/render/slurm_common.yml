@@ -41,6 +41,7 @@
     slurm_common_priority_weight_fairshare: "{{ slurm_common_test_extra.priority_weight_fairshare | default(0) }}"
     slurm_common_priority_calc_period: "{{ slurm_common_test_extra.priority_calc_period | default(0) }}"
     slurm_common_enforce_part_limits: "{{ slurm_common_test_extra.enforce_part_limits | default('') }}"
+    slurm_common_accounting_store_flags: "{{ slurm_common_test_extra.accounting_store_flags | default([]) }}"
     slurm_common_licenses: []
     slurm_common_scheduler_parameters: []
     slurm_common_communication_parameters: []
@@ -95,6 +96,7 @@
       - text is not search('(?m)^Licenses=')
       - text is not search('(?m)^SchedulerParameters=')
       - text is not search('(?m)^CommunicationParameters=')
+      - text is not search('(?m)^AccountingStoreFlags=')
     fail_msg: "{{ text }}"
     quiet: true
 
@@ -106,6 +108,7 @@
       priority_weight_fairshare: 10000
       priority_calc_period: 1
       enforce_part_limits: ALL
+      accounting_store_flags: [job_comment, job_env]
 
 - name: slurm_common | slurm.conf with them
   ansible.builtin.template:
@@ -134,6 +137,8 @@
       - text is search('(?m)^PriorityCalcPeriod=1$')
       - text | regex_findall('(?m)^EnforcePartLimits=') | length == 1
       - text is search('(?m)^EnforcePartLimits=ALL$')
+      - text | regex_findall('(?m)^AccountingStoreFlags=') | length == 1
+      - text is search('(?m)^AccountingStoreFlags=job_comment,job_env$')
     fail_msg: "{{ text }}"
     quiet: true
 

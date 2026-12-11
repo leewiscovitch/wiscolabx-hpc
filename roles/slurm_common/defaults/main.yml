@@ -45,6 +45,10 @@ slurm_common_licenses: []
 # The scheduler's options (SchedulerParameters), comma-joined; empty: no line, Slurm's defaults
 # (docs/config.md "SchedulerParameters")
 slurm_common_scheduler_parameters: []
+# What more the accounting keeps of each job (AccountingStoreFlags), comma-joined: job_comment (the job's --comment,
+# then in sacct's Comment), job_env, job_script, job_extra; empty: no line, none of them kept
+# (docs/config.md "AccountingStoreFlags")
+slurm_common_accounting_store_flags: []
 # How the daemons and commands talk (CommunicationParameters), comma-joined; empty: no line, and every daemon
 # listens on all of its machine's addresses. NoCtldInAddrAny (slurmctld) and NoInAddrAny (slurmd, srun) bind each to
 # the address the machine's own name resolves to: the role then checks that this is its Slurm address

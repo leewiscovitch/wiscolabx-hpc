@@ -3,6 +3,11 @@
 Newest first. The version is `galaxy.yml`'s; each lab installs the collection at a commit, so a change that
 alters a role's variables or behaviour also says so here.
 
+## 0.9.0 (2026-12-10)
+
+- Role `slurm_common`: `slurm_common_accounting_store_flags` (`AccountingStoreFlags=`), none by default. A lab that
+  sets it restarts slurmctld and slurmdbd once
+
 ## 0.8.0 (2026-12-10)
 
 - Role `slurm_common`: `slurm_common_licenses` (`Licenses=`), `slurm_common_scheduler_parameters`

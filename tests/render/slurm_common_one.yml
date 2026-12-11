@@ -20,6 +20,7 @@
         - {name: big, count: 1}
         - {name: repo-thing, count: 1}
       slurm_common_scheduler_parameters: [bf_continue]
+      slurm_common_accounting_store_flags: []
       slurm_common_communication_parameters: [NoCtldInAddrAny, NoInAddrAny]
       slurm_common_slurmd_parameters: []
       slurm_common_def_mem_per_cpu: 1500

@@ -456,6 +456,19 @@ daemons that run).
   the accounts are made): every job is refused, `Invalid account or account/partition combination specified`
 - **Where it shows:** `scontrol show config | grep Enforce`; `sacctmgr show assoc`
 
+### `AccountingStoreFlags=<flags>` (`slurm_common_accounting_store_flags`)
+
+- **Does:** what the accounting database keeps of a job beyond its numbers: `job_comment` (the job's `--comment`, or
+  one set later by `scontrol update`), `job_env` (its environment at submit), `job_script` (its batch script),
+  `job_extra` (its `--extra`)
+- **Why this value:** none by default: the database keeps only what a lab reads back. A lab that writes who
+  approved a job into its comment sets `job_comment`, so the words stay in `sacct` after the job has left the queue
+  (without it, `sacct -o Comment` is empty). `job_env` and `job_script` can hold secrets and grow the database
+- **When it is wrong:** a flag misspelt stops slurmctld at its start (`AccountingStoreFlags invalid`); only jobs
+  that end after the change are kept with the flag. slurmctld must be restarted (and slurmdbd, which reads the same
+  file, so that both agree)
+- **Where it shows:** `scontrol show config | grep AccountingStoreFlags`; `sacct -X -j <id> -o JobID,Comment%60`
+
 ### `Licenses=<name>:<count>,...` (`slurm_common_licenses`)
 
 - **Does:** counted resources of the whole cluster, not of a node: a job asks them (`sbatch -L name:n`), Slurm hands

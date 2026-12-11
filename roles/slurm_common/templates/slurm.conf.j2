@@ -47,6 +47,9 @@ JobAcctGatherType=jobacct_gather/cgroup
 AccountingStorageType=accounting_storage/slurmdbd
 AccountingStorageHost={{ slurm_common_accounting_host }}
 AccountingStorageEnforce=associations,limits,qos
+{% if slurm_common_accounting_store_flags | length > 0 %}
+AccountingStoreFlags={{ slurm_common_accounting_store_flags | join(',') }}
+{% endif %}
 {% if slurm_common_licenses | length > 0 %}
 
 # Licences: counted resources of the whole cluster, asked by a job with -L

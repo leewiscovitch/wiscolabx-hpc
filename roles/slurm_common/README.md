@@ -24,6 +24,7 @@ roles can compare it across the machines (a node with another `slurm.conf` acts 
 | `slurm_common_priority_calc_period` | `0` | `PriorityCalcPeriod` (minutes); `0`: no line (Slurm's 5) |
 | `slurm_common_licenses` | `[]` | `Licenses`: `[{name, count}]`, a name once, a count of 1 or more; empty: no line |
 | `slurm_common_scheduler_parameters` | `[]` | `SchedulerParameters`, comma-joined; empty: no line |
+| `slurm_common_accounting_store_flags` | `[]` | `AccountingStoreFlags`, comma-joined (`job_comment`: the job's comment kept in `sacct`); empty: no line |
 | `slurm_common_communication_parameters` | `[]` | `CommunicationParameters`, comma-joined (`NoCtldInAddrAny`, `NoInAddrAny`: the daemons bind to the address the machine's name resolves to, not to all); empty: no line |
 | `slurm_common_uid`, `slurm_common_gid` | `64030` | the package's own id for `slurm` |
 

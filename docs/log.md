@@ -2,6 +2,15 @@
 
 Newest first. Each entry: what was done, what's next.
 
+## 2026-12-11: what the accounting keeps of a job (0.9.0)
+
+- **Done:** `slurm_common_accounting_store_flags` (`AccountingStoreFlags=`), none by default; the render case
+  written first and seen to fail; `docs/config.md` "AccountingStoreFlags", the role's README, the changelog
+- **Seen in a lab** (one board, 25.11.2): `job_comment` set, slurmctld restarted (slurmdbd left running): a job's
+  comment set by `scontrol update` while it was held came back from `sacct -o Comment`; jobs that ended before the
+  change keep an empty comment
+- **Next:** nothing planned here
+
 ## 2026-12-10: licences, scheduler and communication parameters, a cluster of one machine (0.8.0)
 
 - **Done:** `slurm_common`: `slurm_common_licenses`, `_scheduler_parameters`, `_communication_parameters`;
